@@ -1,43 +1,63 @@
 use blenderui::prelude::*;
-use std::path::PathBuf;
-use crate::components::chat::ChatProps;
+use blenderui::vlist::variable_list;
 use crate::{theme, utils};
 use crate::components::conversation::Conversation;
 use crate::backend::event::Event;
 use crate::backend::init;
-use crate::components::thread::{push, Chats};
+use crate::components::thread::{push, sample, Chats};
 use crate::components::burn::Burn;
 use crate::pages::stepper::Stepper;
 use crate::backend::session::Session;
+use blenderui::motion::use_motion_value;
+use blenderui::vars;
 use blenderui::UiSender;
 
 #[component]
 pub fn App(ui: UiSender) {
     let session = use_signal(Session::default());
     let burn_code = use_signal(None::<String>);
-    let inbox = use_signal(Chats::new());
+    let selected = use_signal(0usize);
+    let inbox = use_signal(Chats::new(selected));
+    let burst = use_motion_value(0.0);
 
     use_effect!(move || {
+        if std::env::var_os("WZ_SAMPLE").is_some() {
+            ui.send(move |cx| {
+                inbox.update(|c| sample(c, cx, 40, 10_000_000));
+                session.set(Session::Online { offline: false });
+            });
+            return;
+        }
         let Some(mut events) = init::start() else { return };
         std::thread::spawn(move || {
-            while let Some(event) = events.blocking_recv() {
-                ui.send(move |_| match event {
-                    Event::Message { chat, name, mine, text } => inbox.update(|c| push(c, chat, name, mine, text)),
-                    event => {
-                        if let (Session::Pairing(code), Event::Connected) = (session.get(), &event) {
-                            burn_code.set(Some(code));
+            while let Some(first) = events.blocking_recv() {
+                let batch: Vec<Event> = std::iter::once(first).chain(std::iter::from_fn(|| events.try_recv().ok())).collect();
+                ui.send(move |cx| {
+                    let mut messages = false;
+                    for event in batch {
+                        match event {
+                            Event::Message { chat, name, mine, text } => {
+                                inbox.update(|c| push(c, cx, chat, name, mine, text));
+                                messages = true;
+                            }
+                            event => {
+                                if let (Session::Pairing(code), Event::Connected) = (session.get(), &event) {
+                                    burn_code.set(Some(code));
+                                }
+                                session.update(|s| *s = std::mem::take(s).next(event));
+                            }
                         }
-                        session.update(|s| *s = std::mem::take(s).next(event));
+                    }
+                    if messages {
+                        burst.set(0.0);
+                        burst.animate(1.0, vars! { duration: 0.3, ease: "none" });
                     }
                 });
             }
         });
     }, []);
 
-    let chats = inbox.get();
-    let selected = use_signal(0usize);
-    let current = chats.get(selected.get()).map_or_else(String::new, |c| c.name.clone());
-    let count = chats.len();
+    let (current, count, sidebar) = inbox.with(|c| (c.list.get(selected.get()).map_or_else(String::new, |c| c.name.clone()), c.list.len(), c.sidebar));
     let cycle = move |e: &KeyDownEvent| {
         let m = e.keystroke.modifiers;
         if count > 0 && m.control && e.keystroke.key.to_ascii_lowercase().ends_with("tab") {
@@ -71,15 +91,17 @@ pub fn App(ui: UiSender) {
               <img src="public/icons/search.svg" width="16" height="16" />
             </div>
           </div>
-          {for (i, c) in chats.into_iter().enumerate() {
-            <div class={format!("mx-2 my-0.5 rounded-lg {}", if selected.get() == i { format!("bg-[{}]", theme::color("list.active.background")) } else { format!("hover:bg-[{}]", theme::color("list.hover.background")) })} onClick={move || selected.set(i)}>
-              <chat {...ChatProps { icon_path: PathBuf::new(), title: c.name.into(), content: c.msgs.last().map_or_else(SharedString::default, |m| m.text.clone()), time: None, pinned: false, unread: false }} />
-            </div>
-          }}
+          <div class="flex-1 min-h-0">
+            {match sidebar {
+                Some(rows) => rsx! { {variable_list(&rows).on_item_click(move |i, _| selected.set(i)).on_item_hover(|item, list| list.style.hovered = item.map(|i| i as u64 + 1)).size_full()} },
+                None => rsx! { <div /> },
+            }}
+          </div>
         </div>
         <div class="flex-1 min-w-0">
           <Conversation name={current} chat={selected.get()} inbox={inbox} />
         </div>
+        <div class="absolute top-0 left-0 pointer-events-none">{canvas(move |_, _| { let _ = burst.get(); }).w(px(1.0)).h(px(1.0))}</div>
         {offline_banner(offline)}
         {burn(burn_code)}
       </body>

@@ -1,32 +1,29 @@
 use blenderui::prelude::*;
 
 use crate::backend::event;
-use crate::components::thread::{append, Chats, Delivery, Thread};
+use blenderui::vlist::variable_list;
+
+use crate::components::thread::{copy, select, Chats};
 use crate::{theme, utils::{cx, initial}};
 
 const ROUND: &str = "shrink-0 rounded-full flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-95";
 
 #[component]
 pub fn Conversation(name: SharedString, chat: usize, inbox: Signal<Chats>) {
-    let messages = inbox.with(|c| c.get(chat).map_or_else(Vec::new, |c| c.msgs.clone()));
+    let thread = inbox.with(|c| c.list.get(chat).map(|c| c.thread.clone()));
 
     let draft = use_signal(String::new());
     let shift = use_signal(false);
-    let status = use_signal(Delivery::Read);
 
     let ready = draft.with(|d| !d.trim().is_empty());
 
     let send = move || {
         let text = draft.get().trim().to_string();
-        if text.is_empty() || chat >= inbox.with(|c| c.len()) {
+        if text.is_empty() {
             return;
         }
-        inbox.update(|c| {
-            event::send(&c[chat].jid, &text);
-            append(c, chat, true, text);
-        });
+        inbox.with(|c| c.list.get(chat).map(|c| event::send(&c.jid, &text)));
         draft.set(String::new());
-        status.set(Delivery::Delivered);
     };
 
     let initial = initial(&name);
@@ -50,7 +47,12 @@ pub fn Conversation(name: SharedString, chat: usize, inbox: Signal<Chats>) {
             </header>
             <div class="h-px shrink-0 bg-[color:var(--wz-border)]" />
 
-            <Thread messages={messages} status={status.get()} typing={false} />
+            <div class="flex-1 min-h-0">
+                {match thread {
+                    Some(thread) => rsx! { {variable_list(&thread).on_item_click(select).on_copy(copy).size_full()} },
+                    None => rsx! { <div /> },
+                }}
+            </div>
 
             <div class="flex items-end gap-2 px-4 pt-2 pb-4 bg-[color:var(--wz-bg)]">
                 <label class="flex-1 min-w-0 flex items-center min-h-10 px-3.5 rounded-[20px] bg-[color:var(--wz-surface)] text-[color:var(--wz-fg)] focus-within:bg-[color:var(--wz-chip)]">

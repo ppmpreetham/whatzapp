@@ -1,126 +1,256 @@
+use std::sync::OnceLock;
+use std::time::Instant;
+
 use blenderui::prelude::*;
-use strum::IntoStaticStr;
+use blenderui::vlist::{
+    theme_palette, ItemPainter, ItemSource, Lines, List, ListState, ListView, Measurer, Message, Options, PaintSink, Palette, Record, Rect, Rgba,
+    VecSource, FLAG_HEADER, SCROLLBAR_WIDTH,
+};
+
+use crate::components::sidebar::{self, Sidebar};
+use crate::theme;
+
 pub mod file;
+mod source;
 
-use crate::{theme, utils::cx};
+use source::{Sample, Source};
 
-const KEYFRAMES: &str = r#"
-@keyframes wz-pop { from { transform: translateY(6px) scale(0.97); } to { transform: translateY(0px) scale(1); } }
-@keyframes wz-fade { from { opacity: 0.4; } to { opacity: 1; } }
-@keyframes wz-dots { 0% { opacity: 0.35; transform: translateY(0px); } 30% { opacity: 1; transform: translateY(-2px); }
-                     60% { opacity: 0.35; transform: translateY(0px); } 100% { opacity: 0.35; transform: translateY(0px); } }
-@keyframes wz-swap-in { from { opacity: 0; transform: translateY(4px); filter: blur(2px); } to { opacity: 1; transform: translateY(0px); filter: blur(0px); } }
-"#;
+const FONT: f32 = 14.0;
+const LINE: f32 = 20.0;
+const PAD_X: f32 = 12.0;
+const PAD_Y: f32 = 8.0;
+const SIDE: f32 = 16.0;
+const RUN_GAP: f32 = 6.0;
+const GAP: f32 = 2.0;
+const RADIUS: f32 = 18.0;
+const TAIL: f32 = 6.0;
+const WIDEST: f32 = 0.78;
+const STATUS_FONT: f32 = 12.0;
+const STATUS_H: f32 = 16.0;
+const POP_MS: f32 = 200.0;
+const FADE_MS: f32 = 120.0;
 
-const BUBBLE: &str = "max-w-[78%] rounded-[18px] transition-[border-radius] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)]";
-const POP: &str = "animate-[wz-pop_200ms_cubic-bezier(0.22,1,0.36,1)_backwards,wz-fade_120ms_ease-out_backwards]";
+const MINE: u16 = 1;
+const TAIL_AT: usize = 0;
+const STATUS_AT: usize = 1;
+const BORN_AT: usize = 2;
 
-#[derive(Clone, Copy, PartialEq, IntoStaticStr)]
-pub enum Delivery {
-    Sent,
-    Delivered,
-    Read,
+type Data = [u8; 6];
+
+fn data(rec: &Record<'_>) -> Data {
+    Data::try_from(rec.data).unwrap_or_default()
 }
 
-#[derive(Clone)]
-pub struct Msg {
-    pub id: u32,
-    pub text: SharedString,
-    // is mine or not
-    pub mine: bool,
-    pub fresh: bool,
+fn now_ms() -> u32 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u32 + 1_000_000
 }
 
-fn row(mine: bool, starts_run: bool) -> String {
-    cx(&["flex flex-col", if mine { "items-end" } else { "items-start" }, if starts_run { "mt-1.5" } else { "mt-0.5" }])
+fn ease_out(t: f32, power: i32) -> f32 {
+    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(power)
 }
 
-fn colors(mine: bool) -> &'static str {
-    if mine {
-        "bg-[color:var(--wz-out)] text-[color:var(--wz-outfg)] origin-bottom-right"
-    } else {
-        "bg-[color:var(--wz-in)] origin-bottom-left"
+fn pop(d: &Data) -> (f32, f32, f32) {
+    let born = u32::from_le_bytes([d[BORN_AT], d[BORN_AT + 1], d[BORN_AT + 2], d[BORN_AT + 3]]);
+    let age = now_ms().saturating_sub(born) as f32;
+    let rise = ease_out(age / POP_MS, 5);
+    (6.0 * (1.0 - rise), 0.97 + 0.03 * rise, 0.4 + 0.6 * ease_out(age / FADE_MS, 2))
+}
+
+fn gap(rec: &Record<'_>) -> f32 {
+    if rec.flags & FLAG_HEADER != 0 { RUN_GAP } else { GAP }
+}
+
+pub struct Style {
+    pal: Palette,
+    selected: Option<u64>,
+    mine: Rgba,
+    theirs: Rgba,
+    mine_ink: Rgba,
+    ink: Rgba,
+    muted: Rgba,
+}
+
+impl Style {
+    fn themed() -> Self {
+        let mut pal = theme_palette();
+        pal.back = theme::rgba("background");
+        Self {
+            pal,
+            selected: None,
+            mine: theme::rgba("bubble.out.background"),
+            theirs: theme::rgba("bubble.in.background"),
+            mine_ink: theme::rgba("bubble.out.foreground"),
+            ink: theme::rgba("foreground"),
+            muted: theme::rgba("muted.foreground"),
+        }
     }
 }
 
-fn tail(mine: bool, last_of_run: bool) -> &'static str {
-    match (last_of_run, mine) {
-        (false, _) => "",
-        (true, true) => "rounded-br-[6px]",
-        (true, false) => "rounded-bl-[6px]",
+impl Measurer for Style {
+    fn font_size(&self) -> f32 {
+        FONT
+    }
+
+    fn line_height(&self) -> f32 {
+        LINE
+    }
+
+    fn wrap_width(&self, _: &Record<'_>, list_width: f32) -> f32 {
+        ((list_width - SCROLLBAR_WIDTH - 2.0 * SIDE) * WIDEST - 2.0 * PAD_X).max(40.0)
+    }
+
+    fn chrome(&self, rec: &Record<'_>) -> f32 {
+        2.0 * PAD_Y + gap(rec) + if data(rec)[STATUS_AT] != 0 { STATUS_H } else { 0.0 }
     }
 }
 
-#[component]
-pub fn Thread(messages: Vec<Msg>, status: Delivery, typing: bool) {
-    let last_sent = messages.iter().rev().find(|m| m.mine).map(|m| m.id);
-    let last_mine = messages.last().map(|m| m.mine);
-    let label: &'static str = status.into();
-    let sides: Vec<bool> = messages.iter().map(|m| m.mine).collect();
-
-    rsx! {
-        <div class="flex-1 min-h-0 flex flex-col overflow-y-auto px-4 py-3" data-stick="always" style={theme::vars()}>
-            <style>{KEYFRAMES}</style>
-            <div class="mt-auto flex flex-col">
-                {for (i, m) in messages.into_iter().enumerate() {
-                    <div key={format!("row-{}", m.id)} class={row(m.mine, i > 0 && sides[i - 1] != m.mine)}>
-                        <div class={cx(&[
-                            BUBBLE,
-                            colors(m.mine),
-                            tail(m.mine, sides.get(i + 1) != Some(&m.mine)),
-                            if m.fresh { POP } else { "" },
-                            "px-3 py-2 text-sm leading-5 min-w-0 break-words",
-                        ])}>{m.text}</div>
-                        {if Some(m.id) == last_sent {
-                            rsx! {
-                                <div class="pt-0.5 pr-1 text-xs leading-4 text-[color:var(--wz-muted)]">
-                                    <span key={format!("status-{}", label)}
-                                          class="block animate-[wz-swap-in_150ms_ease-in-out_backwards]">{label}</span>
-                                </div>
-                            }
-                        } else { div() }}
-                    </div>
-                }}
-                {if typing {
-                    rsx! {
-                        <div key="typing" class={row(false, last_mine == Some(true))}>
-                            <div class={cx(&[BUBBLE, colors(false), tail(false, true), POP, "flex flex-row items-center gap-1 px-3 py-3.5"])}>
-                                {for delay in [0, 180, 360] {
-                                    <span class={format!(
-                                        "size-1.5 rounded-full bg-[color:var(--wz-muted)] animate-[wz-dots_1200ms_ease-in-out_{delay}ms_infinite]"
-                                    )} />
-                                }}
-                            </div>
-                        </div>
-                    }
-                } else { div() }}
-            </div>
-        </div>
+impl ItemPainter for Style {
+    fn palette(&self) -> &Palette {
+        &self.pal
     }
+
+    fn item(&self, sink: &mut dyn PaintSink, r: Rect, rec: &Record<'_>, lines: &Lines) {
+        let d = data(rec);
+        let mine = rec.sender == MINE;
+        if self.selected == Some(rec.id) {
+            sink.fill(r, self.pal.sel.opacity(0.25));
+        }
+        let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i), FONT)));
+        let (w, h) = (widest + 2.0 * PAD_X, lines.count() as f32 * LINE + 2.0 * PAD_Y);
+        let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE };
+        let y = r.y + gap(rec) * 0.5;
+
+        let (rise, scale, alpha) = pop(&d);
+        let (bw, bh) = (w * scale, h * scale);
+        let (bx, by) = (x + (w - bw) * 0.5, y + rise + (h - bh) * 0.5);
+        let (fill, ink) = if mine { (self.mine, self.mine_ink) } else { (self.theirs, self.ink) };
+        let (fill, ink) = (fill.opacity(alpha), ink.opacity(alpha));
+
+        sink.round(Rect::new(bx, by, bw, bh), RADIUS * scale, fill);
+        if d[TAIL_AT] != 0 && alpha >= 1.0 {
+            let q = RADIUS * scale;
+            sink.round(Rect::new(if mine { bx + bw - q } else { bx }, by + bh - q, q, q), TAIL * scale, fill);
+        }
+        for i in 0..lines.count() {
+            sink.text(bx + PAD_X * scale, by + (PAD_Y + LINE * (i as f32 + 0.5)) * scale, lines.line(rec.text, i), FONT * scale, ink);
+        }
+        if d[STATUS_AT] != 0 {
+            let label = "Delivered";
+            let lw = sink.text_width(label, STATUS_FONT);
+            sink.text(x + w - lw, y + rise + h + STATUS_H * 0.5, label, STATUS_FONT, self.muted.opacity(alpha));
+        }
+    }
+
+    fn skeleton(&self, sink: &mut dyn PaintSink, r: Rect, _: Option<&Record<'_>>) {
+        sink.round(Rect::new(r.x + SIDE, r.y + GAP, 120.0, 24.0), 12.0, self.theirs.opacity(0.4));
+    }
+}
+
+pub fn select(i: usize, list: &mut List<Source, Style>) {
+    let id = list.source.id_at(i);
+    list.style.selected = if list.style.selected == id { None } else { id };
+}
+
+pub fn copy(state: &ListState<Source, Style>) -> Option<String> {
+    let i = state.source.index_of(state.style.selected?)?;
+    state.source.text_of(i)
+}
+
+pub type Thread = Entity<ListState<Source, Style>>;
+
+fn new_thread(cx: &mut App, source: Source) -> Thread {
+    let opts = Options { start_at_end: true, ..Options::default() };
+    let list = List::new(source, Style::themed(), 600.0, 400.0, opts).expect("a list");
+    cx.new(|cx| ListState::new(list, cx))
+}
+
+fn tweak(v: &mut VecSource, view: &mut ListView, i: usize, change: impl FnOnce(&mut Data)) {
+    if let Some(m) = v.get(i) {
+        let mut d = Data::try_from(m.data.as_slice()).unwrap_or_default();
+        let bytes = m.text.len() as u64;
+        change(&mut d);
+        v.set_data(i, &d);
+        view.edited(i, bytes, bytes);
+    }
+}
+
+fn append(list: &mut List<Source, Style>, mine: bool, text: String) {
+    let List { source: Source::Stored(v), view, .. } = list else { return };
+    let n = v.len();
+    let sender = u16::from(mine);
+    let first = n == 0 || v.get(n - 1).is_some_and(|p| p.sender != sender);
+    if !first {
+        tweak(v, view, n - 1, |d| d[TAIL_AT] = 0);
+    }
+    if mine && let Some(i) = (0..n).rev().find(|&i| v.get(i).is_some_and(|m| m.sender == MINE)) {
+        tweak(v, view, i, |d| d[STATUS_AT] = 0);
+    }
+    let mut d: Data = [0; 6];
+    d[TAIL_AT] = 1;
+    d[STATUS_AT] = u8::from(mine);
+    d[BORN_AT..].copy_from_slice(&now_ms().to_le_bytes());
+    let bytes = text.len() as u64;
+    v.push(Message { id: n as u64 + 1, sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
+    let _ = view.appended(1, bytes);
 }
 
 #[derive(Clone)]
 pub struct Chat {
     pub jid: String,
     pub name: String,
-    pub msgs: Vec<Msg>,
+    pub last: SharedString,
+    pub thread: Thread,
 }
 
-pub type Chats = Vec<Chat>;
+#[derive(Clone)]
+pub struct Chats {
+    pub list: Vec<Chat>,
+    pub sidebar: Option<Sidebar>,
+    selected: Signal<usize>,
+}
 
-pub fn push(chats: &mut Chats, jid: String, name: String, mine: bool, text: String) {
-    let at = chats.iter().position(|c| c.jid == jid).unwrap_or_else(|| {
-        let name = jid.split('@').next().unwrap_or_default().to_string();
-        chats.push(Chat { jid, name, msgs: Vec::new() });
-        chats.len() - 1
-    });
-    if !name.is_empty() {
-        chats[at].name = name;
+impl Chats {
+    pub fn new(selected: Signal<usize>) -> Self {
+        Self { list: Vec::new(), sidebar: None, selected }
     }
-    append(chats, at, mine, text);
 }
 
-pub fn append(chats: &mut Chats, at: usize, mine: bool, text: String) {
-    let msgs = &mut chats[at].msgs;
-    msgs.push(Msg { id: msgs.len() as u32 + 1, text: text.into(), mine, fresh: true });
+pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: String, mine: bool, text: String) {
+    let at = chats.list.iter().position(|c| c.jid == jid).unwrap_or_else(|| {
+        let name = jid.split('@').next().unwrap_or_default().to_string();
+        chats.list.push(Chat { jid, name, last: SharedString::default(), thread: new_thread(cx, Source::Stored(VecSource::new())) });
+        chats.list.len() - 1
+    });
+    let chat = &mut chats.list[at];
+    if !name.is_empty() {
+        chat.name = name;
+    }
+    chat.last = text.clone().into();
+    chat.thread.update(cx, |state, cx| {
+        append(state, mine, text);
+        cx.notify();
+    });
+    let sidebar = *chats.sidebar.get_or_insert_with(|| sidebar::new(cx, chats.selected));
+    sidebar.update(cx, |state, cx| {
+        sidebar::sync(state, at, &chat.name, &chat.last);
+        cx.notify();
+    });
+}
+
+const NAMES: [&str; 8] = ["Alice Johnson", "Bob", "Family group", "Work chat", "Mum", "College friends", "Flat 4B", "Gym buddies"];
+
+pub fn sample(chats: &mut Chats, cx: &mut App, count: usize, len: usize) {
+    let rows = *chats.sidebar.get_or_insert_with(|| sidebar::new(cx, chats.selected));
+    for k in 0..count {
+        let source = Sample::new(k as u64, len);
+        let mut last = String::new();
+        source.text(len - 1, &mut last);
+        let name = format!("{} {}", NAMES[k % NAMES.len()], k + 1);
+        rows.update(cx, |state, cx| {
+            sidebar::sync(state, k, &name, &last);
+            cx.notify();
+        });
+        chats.list.push(Chat { jid: format!("{k}@sample"), name, last: last.into(), thread: new_thread(cx, Source::Sample(source)) });
+    }
 }

@@ -44,3 +44,8 @@ pub fn vars() -> String {
 pub fn rgb(name: &str) -> [f32; 3] {
     blenderui::theme_color(key(name)).map_or([1.0, 0.0, 1.0], |[r, g, b, _]| [r, g, b])
 }
+
+pub fn rgba(name: &str) -> blenderui::vlist::Rgba {
+    let [r, g, b] = rgb(name);
+    blenderui::vlist::Rgba::new(r, g, b, 1.0)
+}
