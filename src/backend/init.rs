@@ -12,6 +12,7 @@ const MAX_WAIT: u64 = 30;
 
 pub fn start() -> Option<UnboundedReceiver<Event>> {
     let (events, outbox) = event::channel()?;
+    store::replay().for_each(emit);
     std::thread::spawn(move || supervise(outbox));
     Some(events)
 }

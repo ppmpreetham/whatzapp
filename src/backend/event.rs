@@ -27,6 +27,7 @@ pub fn channel() -> Option<(UnboundedReceiver<Event>, UnboundedReceiver<Outgoing
 }
 
 pub fn send(chat: &str, text: &str) {
+    emit(Event::Message { chat: chat.into(), name: String::new(), mine: true, text: text.into() });
     if let Some(out) = OUT.get() {
         out.send(Outgoing { chat: chat.into(), text: text.into() }).ok();
     }
