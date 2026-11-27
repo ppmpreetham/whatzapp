@@ -55,6 +55,7 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
 
 fn full_history() -> DevicePropsOverride {
     DevicePropsOverride::new()
+        .with_os("WhatZapp")
         .with_platform_type(PlatformType::UWP)
         .with_require_full_sync(true)
         .with_history_sync_config(default_history_sync_config().with_full_sync_days_limit(365).with_on_demand_ready(true).with_complete_on_demand_ready(true))
