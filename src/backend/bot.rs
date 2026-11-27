@@ -13,8 +13,9 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::event::{emit, Event, Outgoing, Row, State};
 use super::media::{content, Media};
+use super::avatar;
 use super::journal::{self, Journal};
-use super::store;
+use crate::storage::{db, messages};
 
 pub enum Exit {
     LoggedOut,
@@ -28,7 +29,7 @@ const ON_DEMAND: i32 = 6;
 const QUIET: Duration = Duration::from_secs(20);
 
 pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
-    let store = match store::open().await {
+    let store = match db::open().await {
         Ok(store) => store,
         Err(e) => return Exit::Failed(e),
     };
@@ -108,21 +109,21 @@ async fn live(ctx: &MessageContext) {
     };
     log::info!("live {} from {chat} offline={} text={}", ctx.info.id, ctx.info.is_offline, ctx.message.text_content().is_some());
     if let Some(mut event) = content(&ctx.message).map(message).or_else(|| pin(&ctx.message, &chat)) {
-        store::save(std::slice::from_mut(&mut event));
+        messages::save(std::slice::from_mut(&mut event));
         emit(event);
     }
 }
 
 fn status(chat: &str, id: &str, state: State) {
     let mut event = Event::Status { chat: chat.into(), id: id.into(), state };
-    store::save(std::slice::from_mut(&mut event));
+    messages::save(std::slice::from_mut(&mut event));
     emit(event);
 }
 
 async fn names(client: &Client) {
-    if store::contacts_due() {
+    if db::contacts_due() {
         match client.resync_app_state([WAPatchName::CriticalUnblockLow], AppStateResyncMode::Snapshot).await {
-            Ok(report) if report.all_synced() => store::contacts_done(),
+            Ok(report) if report.all_synced() => db::contacts_done(),
             other => log::warn!("contacts resync: {other:?}"),
         }
     }
@@ -133,7 +134,7 @@ async fn contact(event: &Wa, client: &Client) {
     let name = c.action.full_name.as_deref().or(c.action.first_name.as_deref()).unwrap_or_default().trim();
     if !name.is_empty() {
         let mut event = Event::Name { chat: canon(client, &c.jid.to_string()).await, name: name.into() };
-        store::save(std::slice::from_mut(&mut event));
+        messages::save(std::slice::from_mut(&mut event));
         emit(event);
     }
 }
@@ -195,7 +196,7 @@ async fn history(event: &Wa, client: &Client) {
             *chat = canon(client, chat).await;
         }
     }
-    store::save(&mut events);
+    messages::save(&mut events);
     if sync.sync_type() == ON_DEMAND {
         let chats: BTreeSet<&str> = events.iter().filter_map(|e| if let Event::Message { chat, .. } = e { Some(chat.as_str()) } else { None }).collect();
         chats.into_iter().for_each(|chat| emit(Event::Backfilled(chat.into())));
@@ -220,6 +221,11 @@ async fn handle(client: Arc<Client>, out: Outgoing) {
     match out {
         Outgoing::Text { chat, text, id } => deliver(&client, chat, text, id).await,
         Outgoing::Older { chat, loaded } => older(&client, chat, loaded).await,
+        Outgoing::Avatars(chats) => {
+            for chat in chats {
+                avatar::fetch(&client, chat).await;
+            }
+        }
     }
 }
 
@@ -228,7 +234,7 @@ async fn deliver(client: &Client, chat: String, text: String, id: String) {
     let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return log::error!("send: bad jid {chat} or id {id}") };
     let request = SendRequest::new(&to, wa::Message::text(text.as_str())).with_options(SendOptions::default().with_message_id(message_id));
     let row = Row { mine: true, text, id: id.clone(), ts: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(), pin: false, media: None, state: State::None };
-    store::save(&mut [Event::Message { chat: chat.clone(), name: String::new(), row }]);
+    messages::save(&mut [Event::Message { chat: chat.clone(), name: String::new(), row }]);
     match client.send(request).await {
         Ok(_) => {
             log::info!("sent to {to}");
@@ -239,10 +245,10 @@ async fn deliver(client: &Client, chat: String, text: String, id: String) {
 }
 
 async fn older(client: &Arc<Client>, chat: String, loaded: usize) {
-    let rows = store::before(&chat, loaded);
+    let rows = messages::before(&chat, loaded);
     if rows.is_empty() {
-        if let (Some((id, mine, ts)), Ok(jid)) = (store::oldest(&chat), chat.parse::<Jid>()) {
-            client.fetch_message_history(&jid, &id, mine, ts as i64, store::PAGE as i32).await.ok();
+        if let (Some((id, mine, ts)), Ok(jid)) = (messages::oldest(&chat), chat.parse::<Jid>()) {
+            client.fetch_message_history(&jid, &id, mine, ts as i64, messages::PAGE as i32).await.ok();
         }
     } else {
         emit(Event::Older { chat, rows });

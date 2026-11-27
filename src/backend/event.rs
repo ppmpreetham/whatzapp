@@ -34,6 +34,7 @@ pub enum Event {
     Message { chat: String, name: String, row: Row },
     Status { chat: String, id: String, state: State },
     Name { chat: String, name: String },
+    Avatar { chat: String, path: String },
     Pin { chat: String, id: String, on: bool },
     Sync(u32),
     Older { chat: String, rows: Vec<Row> },
@@ -43,6 +44,7 @@ pub enum Event {
 pub enum Outgoing {
     Text { chat: String, text: String, id: String },
     Older { chat: String, loaded: usize },
+    Avatars(Vec<String>),
 }
 
 static SINK: OnceLock<UnboundedSender<Event>> = OnceLock::new();
@@ -69,6 +71,10 @@ pub fn send(chat: &str, text: &str) {
 
 pub fn older(chat: &str, loaded: usize) {
     queue(Outgoing::Older { chat: chat.into(), loaded });
+}
+
+pub fn avatars(chats: Vec<String>) {
+    queue(Outgoing::Avatars(chats));
 }
 
 fn queue(out: Outgoing) {

@@ -11,6 +11,7 @@ mod keys;
 mod search;
 mod theme;
 mod backend;
+mod storage;
 
 /// WhatsApp Light and WhatsApp Dark (bui theme file, see bui/docs/theming.md).
 const THEME: &str = include_str!("../themes/theme.json");

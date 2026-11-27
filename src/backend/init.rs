@@ -6,13 +6,14 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::bot::{self, Exit};
 use super::event::{self, emit, Outgoing, Event};
-use super::store;
+use crate::storage::{db, messages};
 
 const MAX_WAIT: u64 = 30;
 
 pub fn start() -> Option<UnboundedReceiver<Event>> {
     let (events, outbox) = event::channel()?;
-    store::replay().for_each(emit);
+    db::migrate();
+    messages::replay().for_each(emit);
     std::thread::spawn(move || supervise(outbox));
     Some(events)
 }
@@ -25,7 +26,7 @@ fn supervise(mut outbox: UnboundedReceiver<Outgoing>) {
     loop {
         match r.block_on(bot::run(&mut outbox)) {
             Exit::LoggedOut => {
-                store::forget();
+                db::forget();
                 emit(Event::LoggedOut);
                 wait = 1;
             }
