@@ -129,6 +129,7 @@ pub fn hover(list: &mut List<VecSource, Rows>, item: Option<usize>) {
     list.style.hovered = item.and_then(|i| list.source.get(i)).map(|m| m.id);
 }
 
+#[must_use]
 pub fn chat(list: &List<VecSource, Rows>, item: usize) -> Option<usize> {
     list.source.get(item).map(|m| m.id as usize - 1)
 }

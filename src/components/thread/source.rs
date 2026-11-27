@@ -10,7 +10,7 @@ const WORDS: [&str; 24] = [
 const RUN: usize = 3;
 const AVG_BYTES: u64 = 110;
 
-fn mix(a: u64, b: u64) -> u64 {
+const fn mix(a: u64, b: u64) -> u64 {
     let mut z = a.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ b.wrapping_add(0x7F4A_7C15_9E37_79B9);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -29,14 +29,14 @@ impl Sample {
         Self { chat, len, last_mine: (0..len).rev().find(|&i| mine(i)).unwrap_or(0) }
     }
 
-    fn mine(&self, i: usize) -> bool {
+    const fn mine(&self, i: usize) -> bool {
         mix(self.chat, (i / RUN) as u64) & 1 == 1
     }
 
     pub fn text(&self, i: usize, out: &mut String) {
         let h = mix(self.chat, i as u64 ^ 0xA5A5);
         let _ = write!(out, "Chat {} #{}:", self.chat + 1, i + 1);
-        for k in 0..1 + h % 24 {
+        for k in 0..=(h % 24) {
             out.push(' ');
             out.push_str(WORDS[(mix(h, k) % WORDS.len() as u64) as usize]);
         }
@@ -51,8 +51,8 @@ pub enum Source {
 impl Source {
     pub fn text_of(&self, i: usize) -> Option<String> {
         match self {
-            Source::Stored(v) => v.get(i).map(|m| m.text.clone()),
-            Source::Sample(s) => (i < s.len).then(|| {
+            Self::Stored(v) => v.get(i).map(|m| m.text.clone()),
+            Self::Sample(s) => (i < s.len).then(|| {
                 let mut text = String::new();
                 s.text(i, &mut text);
                 text
@@ -64,29 +64,29 @@ impl Source {
 impl ItemSource for Source {
     fn len(&self) -> usize {
         match self {
-            Source::Stored(v) => v.len(),
-            Source::Sample(s) => s.len,
+            Self::Stored(v) => v.len(),
+            Self::Sample(s) => s.len,
         }
     }
 
     fn version(&self) -> u64 {
         match self {
-            Source::Stored(v) => v.version(),
-            Source::Sample(_) => 0,
+            Self::Stored(v) => v.version(),
+            Self::Sample(_) => 0,
         }
     }
 
     fn bytes(&self, range: Range<usize>) -> u64 {
         match self {
-            Source::Stored(v) => v.bytes(range),
-            Source::Sample(s) => (range.end.min(s.len).saturating_sub(range.start)) as u64 * AVG_BYTES,
+            Self::Stored(v) => v.bytes(range),
+            Self::Sample(s) => (range.end.min(s.len).saturating_sub(range.start)) as u64 * AVG_BYTES,
         }
     }
 
     fn fetch(&self, range: Range<usize>, page: &mut Page) {
         match self {
-            Source::Stored(v) => v.fetch(range, page),
-            Source::Sample(s) => {
+            Self::Stored(v) => v.fetch(range, page),
+            Self::Sample(s) => {
                 page.reset(range.start);
                 let mut text = String::new();
                 for i in range.start..range.end.min(s.len).max(range.start) {
@@ -104,15 +104,15 @@ impl ItemSource for Source {
 
     fn id_at(&self, i: usize) -> Option<u64> {
         match self {
-            Source::Stored(v) => v.id_at(i),
-            Source::Sample(s) => (i < s.len).then(|| i as u64 + 1),
+            Self::Stored(v) => v.id_at(i),
+            Self::Sample(s) => (i < s.len).then(|| i as u64 + 1),
         }
     }
 
     fn index_of(&self, id: u64) -> Option<usize> {
         match self {
-            Source::Stored(v) => v.index_of(id),
-            Source::Sample(s) => usize::try_from(id).ok().and_then(|id| id.checked_sub(1)).filter(|&i| i < s.len),
+            Self::Stored(v) => v.index_of(id),
+            Self::Sample(s) => usize::try_from(id).ok().and_then(|id| id.checked_sub(1)).filter(|&i| i < s.len),
         }
     }
 }

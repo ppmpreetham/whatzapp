@@ -6,6 +6,7 @@ use qrcode::{Color, QrCode};
 const SCALE: usize = 6;
 const QUIET: usize = 4;
 
+#[must_use]
 pub fn qr_pixels(data: &str) -> Option<(Vec<u8>, usize)> {
     let code = QrCode::new(data.as_bytes()).ok()?;
     let modules = code.width();
@@ -29,6 +30,7 @@ pub fn qr_pixels(data: &str) -> Option<(Vec<u8>, usize)> {
     Some((rgba, side))
 }
 
+#[must_use]
 pub fn qr_image(data: &str) -> Option<(Arc<Image>, f32)> {
     let (rgba, side) = qr_pixels(data)?;
     Some((Arc::new(Image::from_rgba(side as u32, side as u32, &rgba)?), side as f32))

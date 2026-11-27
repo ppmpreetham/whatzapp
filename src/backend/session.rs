@@ -1,6 +1,6 @@
 use super::event::Event;
 
-#[derive(Clone, Default, PartialEq, Debug)]
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub enum Session {
     #[default]
     Starting,
@@ -11,13 +11,13 @@ pub enum Session {
 
 // state machine
 impl Session {
-    pub fn next(self, event: Event) -> Session {
+    pub fn next(self, event: Event) -> Self {
         match (self, event) {
-            (_, Event::Qr(code)) => Session::Pairing(code),
-            (_, Event::Connected) => Session::Online { offline: false },
-            (_, Event::LoggedOut) => Session::Starting,
-            (Session::Online { .. }, Event::Offline) => Session::Online { offline: true },
-            (_, Event::Failed(reason)) => Session::Failed(reason),
+            (_, Event::Qr(code)) => Self::Pairing(code),
+            (_, Event::Connected) => Self::Online { offline: false },
+            (_, Event::LoggedOut) => Self::Starting,
+            (Self::Online { .. }, Event::Offline) => Self::Online { offline: true },
+            (_, Event::Failed(reason)) => Self::Failed(reason),
             (session, _) => session,
         }
     }

@@ -176,7 +176,7 @@ async fn older(client: &Arc<Client>, chat: String, loaded: usize) {
     }
 }
 
-fn removed(reason: &RunCompletionReason) -> bool {
+const fn removed(reason: &RunCompletionReason) -> bool {
     matches!(
         reason,
         RunCompletionReason::AutoReconnectDisabled {

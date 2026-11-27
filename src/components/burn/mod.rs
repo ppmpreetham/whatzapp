@@ -81,6 +81,7 @@ pub struct Sim {
 }
 
 impl Sim {
+    #[must_use]
     pub fn new(width: f32, height: f32, background: [f32; 3], qr: Option<(Vec<u8>, usize)>) -> Option<Self> {
         let (pw, ph) = (width.round().max(1.0) as u32, height.round().max(1.0) as u32);
         let aspect = width / height;
@@ -116,6 +117,7 @@ impl Sim {
         })
     }
 
+    #[must_use]
     pub fn errors(&self) -> String {
         [&self.fx_edge, &self.fx_state, &self.fx_fluid, &self.fx_glow, &self.fx_down, &self.fx_up, &self.fx_composite]
             .iter()

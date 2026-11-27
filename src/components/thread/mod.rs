@@ -65,7 +65,7 @@ fn pop(d: &Data) -> (f32, f32) {
     (6.0 * (1.0 - rise), 0.97 + 0.03 * rise)
 }
 
-fn gap(rec: &Record<'_>) -> f32 {
+const fn gap(rec: &Record<'_>) -> f32 {
     if rec.flags & FLAG_HEADER != 0 { RUN_GAP } else { GAP }
 }
 
@@ -98,7 +98,7 @@ impl Style {
         self.selected = if self.selected == id { None } else { id };
     }
 
-    fn selected(&self) -> Option<u64> {
+    const fn selected(&self) -> Option<u64> {
         self.selected
     }
 }
@@ -173,6 +173,7 @@ pub fn select(i: usize, list: &mut List<Source, Style>) {
     list.style.toggle(id);
 }
 
+#[must_use]
 pub fn copy(state: &ListState<Source, Style>) -> Option<String> {
     let i = state.source.index_of(state.style.selected()?)?;
     state.source.text_of(i)
@@ -268,7 +269,8 @@ pub struct Chats {
 }
 
 impl Chats {
-    pub fn new(selected: Signal<usize>) -> Self {
+    #[must_use]
+    pub const fn new(selected: Signal<usize>) -> Self {
         Self { list: Vec::new(), sidebar: None, selected }
     }
 }
@@ -341,6 +343,7 @@ pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row]) {
     }
 }
 
+#[must_use]
 pub fn loaded(chats: &Chats, cx: &App, jid: &str) -> usize {
     chats.list.iter().find(|c| c.jid == jid).map_or(0, |c| c.thread.read(cx).source.len())
 }

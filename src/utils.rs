@@ -1,11 +1,13 @@
 use crate::theme;
 
 /// join classes
+#[must_use]
 pub fn cx(parts: &[&str]) -> String {
     parts.iter().copied().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// theme colors inlinning
+#[must_use]
 pub fn style(props: &[(&str, &str)]) -> String {
     props
         .iter()
@@ -15,6 +17,7 @@ pub fn style(props: &[(&str, &str)]) -> String {
 }
 
 /// initial or ?
+#[must_use]
 pub fn initial(name: &str) -> String {
-    name.chars().next().map_or('?'.to_string(), |c| c.to_uppercase().to_string())
+    name.chars().next().map_or_else(|| '?'.to_string(), |c| c.to_uppercase().to_string())
 }
