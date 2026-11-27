@@ -49,7 +49,9 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
     let reason = loop {
         tokio::select! {
             reason = &mut run => break reason,
-            Some(out) = outbox.recv() => handle(&client, out).await,
+            Some(out) = outbox.recv() => {
+                tokio::spawn(handle(Arc::clone(&client), out));
+            }
         }
     };
     if LOGGED_OUT.swap(false, Ordering::SeqCst) || removed(&reason) {
@@ -140,19 +142,27 @@ fn settle() {
     });
 }
 
-async fn handle(client: &Arc<Client>, out: Outgoing) {
+async fn handle(client: Arc<Client>, out: Outgoing) {
     match out {
-        Outgoing::Text { chat, text, id } => deliver(client, chat, text, id).await,
-        Outgoing::Older { chat, loaded } => older(client, chat, loaded).await,
+        Outgoing::Text { chat, text, id } => deliver(&client, chat, text, id).await,
+        Outgoing::Older { chat, loaded } => older(&client, chat, loaded).await,
     }
 }
 
 async fn deliver(client: &Client, chat: String, text: String, id: String) {
-    let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return };
+    log::info!("sending to {chat}");
+    let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return log::error!("send: bad jid {chat} or id {id}") };
     let request = SendRequest::new(&to, wa::Message::text(text.as_str())).with_options(SendOptions::default().with_message_id(message_id));
-    let row = Row { mine: true, text, id, ts: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(), pin: false };
+    let row = Row { mine: true, text, id: id.clone(), ts: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(), pin: false };
+    let sent = Event::Sent { chat: chat.clone(), id: id.clone() };
     store::save(&[Event::Message { chat, name: String::new(), row }]);
-    client.send(request).await.ok();
+    match client.send(request).await {
+        Ok(_) => {
+            log::info!("sent to {to}");
+            emit(sent);
+        }
+        Err(e) => log::error!("send to {to} failed: {e}"),
+    }
 }
 
 async fn older(client: &Arc<Client>, chat: String, loaded: usize) {

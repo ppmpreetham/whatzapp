@@ -32,7 +32,6 @@ const STATUS_H: f32 = 16.0;
 const PIN: f32 = 16.0;
 const COMPOSER: f32 = 64.0;
 const POP_MS: f32 = 200.0;
-const FADE_MS: f32 = 120.0;
 
 const MINE: u16 = 1;
 const BASE: u64 = 1 << 32;
@@ -42,7 +41,9 @@ const PIN_AT: usize = 2;
 const LAST_AT: usize = 3;
 const BORN_AT: usize = 4;
 
-type Data = [u8; 8];
+const PENDING_AT: usize = 8;
+
+type Data = [u8; 9];
 
 fn data(rec: &Record<'_>) -> Data {
     Data::try_from(rec.data).unwrap_or_default()
@@ -57,11 +58,11 @@ fn ease_out(t: f32, power: i32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(power)
 }
 
-fn pop(d: &Data) -> (f32, f32, f32) {
+fn pop(d: &Data) -> (f32, f32) {
     let born = u32::from_le_bytes([d[BORN_AT], d[BORN_AT + 1], d[BORN_AT + 2], d[BORN_AT + 3]]);
     let age = now_ms().saturating_sub(born) as f32;
     let rise = ease_out(age / POP_MS, 5);
-    (6.0 * (1.0 - rise), 0.97 + 0.03 * rise, 0.4 + 0.6 * ease_out(age / FADE_MS, 2))
+    (6.0 * (1.0 - rise), 0.97 + 0.03 * rise)
 }
 
 fn gap(rec: &Record<'_>) -> f32 {
@@ -136,9 +137,10 @@ impl ItemPainter for Style {
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE };
         let y = r.y + gap(rec) * 0.5;
 
-        let (rise, scale, alpha) = pop(&d);
+        let (rise, scale) = pop(&d);
         let (bw, bh) = (w * scale, h * scale);
         let (bx, by) = (x + (w - bw) * 0.5, y + rise + (h - bh) * 0.5);
+        let alpha = if d[PENDING_AT] != 0 { 0.4 } else { 1.0 };
         let (fill, ink) = if mine { (self.mine, self.mine_ink) } else { (self.theirs, self.ink) };
         let (fill, ink) = (fill.opacity(alpha), ink.opacity(alpha));
 
@@ -211,12 +213,12 @@ fn append(list: &mut List<Source, Style>, row: Row) {
     if mine && let Some(i) = (0..n).rev().find(|&i| v.get(i).is_some_and(|m| m.sender == MINE)) {
         tweak(v, view, i, |d| d[STATUS_AT] = 0);
     }
-    let mut d: Data = [0; 8];
+    let mut d = Data::default();
     d[TAIL_AT] = 1;
     d[LAST_AT] = 1;
     d[STATUS_AT] = u8::from(mine);
     d[PIN_AT] = u8::from(row.pin);
-    d[BORN_AT..].copy_from_slice(&now_ms().to_le_bytes());
+    d[BORN_AT..PENDING_AT].copy_from_slice(&now_ms().to_le_bytes());
     let bytes = text.len() as u64;
     v.push(Message { id: v.get(n.wrapping_sub(1)).map_or(BASE, |m| m.id + 1), sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
     let _ = view.appended(1, bytes);
@@ -230,7 +232,7 @@ fn prepend(list: &mut List<Source, Style>, rows: &[Row]) -> Option<u64> {
         .iter()
         .enumerate()
         .map(|(i, row)| {
-            let mut d: Data = [0; 8];
+            let mut d = Data::default();
             d[TAIL_AT] = u8::from(sender(i + 1) != sender(i));
             d[PIN_AT] = u8::from(row.pin);
             let head = i.checked_sub(1).and_then(sender) != sender(i);
@@ -243,9 +245,9 @@ fn prepend(list: &mut List<Source, Style>, rows: &[Row]) -> Option<u64> {
     Some(base)
 }
 
-fn mark(list: &mut List<Source, Style>, i: usize, on: bool) {
+fn mark(list: &mut List<Source, Style>, i: usize, at: usize, on: bool) {
     if let List { source: Source::Stored(v), view, .. } = list {
-        tweak(v, view, i, |d| d[PIN_AT] = u8::from(on));
+        tweak(v, view, i, |d| d[at] = u8::from(on));
     }
 }
 
@@ -301,16 +303,30 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: String, row: Row
     });
 }
 
-pub fn pin(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, on: bool) {
+fn flag(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, at: usize, on: bool) {
     let found = chats.list.iter().find(|c| c.jid == jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
     if let Some((thread, record)) = found {
         thread.update(cx, |state, cx| {
             if let Some(i) = state.source.index_of(record) {
-                mark(state, i, on);
+                mark(state, i, at, on);
             }
             cx.notify();
         });
     }
+}
+
+pub fn pin(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, on: bool) {
+    flag(chats, cx, jid, id, PIN_AT, on);
+}
+
+pub fn pending(chats: &mut Chats, cx: &mut App, jid: String, row: Row) {
+    let (chat, id) = (jid.clone(), row.id.clone());
+    push(chats, cx, jid, String::new(), row);
+    flag(chats, cx, &chat, &id, PENDING_AT, true);
+}
+
+pub fn sent(chats: &mut Chats, cx: &mut App, jid: &str, id: &str) {
+    flag(chats, cx, jid, id, PENDING_AT, false);
 }
 
 pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row]) {

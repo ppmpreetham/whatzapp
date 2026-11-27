@@ -4,7 +4,7 @@ use crate::{search, theme, utils};
 use crate::components::conversation::Conversation;
 use crate::backend::event::{self, Event};
 use crate::backend::init;
-use crate::components::thread::{loaded, older, pin, push, sample, Chats};
+use crate::components::thread::{loaded, older, pending, pin, push, sample, sent, Chats};
 use crate::components::burn::Burn;
 use crate::components::sidebar::{self, syncing::Syncing, Sidebar};
 use crate::pages::stepper::Stepper;
@@ -45,6 +45,11 @@ pub fn App(ui: UiSender) {
                                 inbox.update(|c| push(c, cx, chat, name, row));
                                 messages = true;
                             }
+                            Event::Pending { chat, row } => {
+                                inbox.update(|c| pending(c, cx, chat, row));
+                                messages = true;
+                            }
+                            Event::Sent { chat, id } => inbox.update(|c| sent(c, cx, &chat, &id)),
                             Event::Older { chat, rows } => inbox.update(|c| older(c, cx, &chat, &rows)),
                             Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
                             Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),

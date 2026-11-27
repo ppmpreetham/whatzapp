@@ -17,6 +17,8 @@ pub enum Event {
     Offline,
     Failed(String),
     Message { chat: String, name: String, row: Row },
+    Pending { chat: String, row: Row },
+    Sent { chat: String, id: String },
     Pin { chat: String, id: String, on: bool },
     Sync(u32),
     Older { chat: String, rows: Vec<Row> },
@@ -46,7 +48,7 @@ fn since_epoch() -> std::time::Duration {
 pub fn send(chat: &str, text: &str) {
     let id = format!("3EB0{:018X}", since_epoch().as_nanos());
     let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false };
-    emit(Event::Message { chat: chat.into(), name: String::new(), row });
+    emit(Event::Pending { chat: chat.into(), row });
     queue(Outgoing::Text { chat: chat.into(), text: text.into(), id });
 }
 

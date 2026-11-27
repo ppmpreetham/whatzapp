@@ -27,6 +27,7 @@ impl Render for Demo {
 }
 
 fn main() {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("whatzapp=info")).init();
     blenderui::load_theme(THEME).expect("themes/theme.json");
     blenderui::set_theme("WhatsApp Dark");
 
