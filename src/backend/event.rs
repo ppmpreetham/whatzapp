@@ -2,6 +2,8 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
+use super::media::Media;
+
 #[derive(Clone, Copy, Default, PartialEq, PartialOrd, strum::FromRepr)]
 #[repr(u8)]
 pub enum State {
@@ -19,6 +21,7 @@ pub struct Row {
     pub id: String,
     pub ts: u64,
     pub pin: bool,
+    pub media: Option<Media>,
     pub state: State,
 }
 
@@ -59,7 +62,7 @@ fn since_epoch() -> std::time::Duration {
 
 pub fn send(chat: &str, text: &str) {
     let id = format!("3EB0{:018X}", since_epoch().as_nanos());
-    let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, state: State::Pending };
+    let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::Pending };
     emit(Event::Message { chat: chat.into(), name: String::new(), row });
     queue(Outgoing::Text { chat: chat.into(), text: text.into(), id });
 }
