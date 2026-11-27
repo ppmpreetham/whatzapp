@@ -134,6 +134,10 @@ pub fn replay() -> impl Iterator<Item = Event> {
     read().unwrap_or_default().into_iter()
 }
 
+pub fn name(jid: &str) -> Option<String> {
+    chats().ok()?.query_row("SELECT name FROM chats WHERE jid = ?1 AND name <> ''", [jid], |r| r.get(0)).ok()
+}
+
 pub fn before(jid: &str, loaded: usize) -> Vec<Row> {
     let older = |db: Connection| {
         let id = db.query_row("SELECT id FROM chats WHERE jid = ?1", [jid], |r| r.get(0))?;

@@ -95,7 +95,7 @@ async fn canon(client: &Client, chat: &str) -> String {
 async fn live(ctx: &MessageContext) {
     let source = &ctx.info.source;
     let chat = canon(&ctx.client, &source.chat.to_string()).await;
-    let name = if source.is_from_me || source.is_group { "" } else { &ctx.info.push_name };
+    let name = store::name(&chat).unwrap_or_else(|| if source.is_from_me || source.is_group { String::new() } else { ctx.info.push_name.to_string() });
     let message = |text: &str| {
         let row = Row { mine: source.is_from_me, text: text.into(), id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false, state: if source.is_from_me { State::Sent } else { State::None } };
         Event::Message { chat: chat.as_str().into(), name: name.into(), row }
