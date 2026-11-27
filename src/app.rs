@@ -4,7 +4,7 @@ use crate::{keys, search, theme, utils};
 use crate::components::conversation::Conversation;
 use crate::backend::event::{self, Event};
 use crate::backend::init;
-use crate::components::thread::{loaded, older, pin, push, rename, sample, status, Chats};
+use crate::components::thread::{avatar, loaded, older, pin, push, rename, sample, status, wanted, Chats};
 use crate::components::burn::Burn;
 use crate::components::sidebar::{self, syncing::Syncing, Sidebar};
 use crate::pages::stepper::Stepper;
@@ -47,6 +47,7 @@ pub fn App(ui: UiSender) {
                                 messages = true;
                             }
                             Event::Status { chat, id, state } => inbox.update(|c| status(c, cx, &chat, &id, state)),
+                            Event::Avatar { chat, path } => inbox.update(|c| avatar(c, cx, &chat, path)),
                             Event::Name { chat, name } => inbox.update(|c| rename(c, cx, &chat, name)),
                             Event::Older { chat, rows } => inbox.update(|c| older(c, cx, &chat, &rows)),
                             Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
@@ -78,7 +79,10 @@ pub fn App(ui: UiSender) {
         });
     }, []);
 
-    let (current, count, sidebar) = inbox.with(|c| (c.list.get(selected.get()).map_or_else(String::new, |c| c.name.clone()), c.list.len(), c.sidebar));
+    let (current, face, count, sidebar) = inbox.with(|c| {
+        let chat = c.list.get(selected.get());
+        (chat.map_or_else(String::new, |c| c.name.clone()), chat.map_or_else(SharedString::default, |c| c.avatar.clone()), c.list.len(), c.sidebar)
+    });
     let find = move |text: String| {
         query.set(text.clone());
         finder.send(move |cx| found.set(inbox.with(|c| search::filter(c, cx, selected, &text))));
@@ -120,13 +124,13 @@ pub fn App(ui: UiSender) {
           </label>
           <div class="flex-1 min-h-0" onClick={move |_, w, _| w.focus_input("composer")}>
             {match found.get().or(sidebar) {
-                Some(rows) => rsx! { {variable_list(&rows).on_item_click(move |i, list| sidebar::chat(list, i).into_iter().for_each(|at| selected.set(at))).on_item_hover(|item, list| sidebar::hover(list, item)).size_full()} },
+                Some(rows) => rsx! { {variable_list(&rows).on_item_click(move |i, list| sidebar::chat(list, i).into_iter().for_each(|at| selected.set(at))).on_item_hover(|item, list| sidebar::hover(list, item)).on_view_change(move |info| { let jids = inbox.update_untracked(|c| wanted(c, info.range.clone())); if !jids.is_empty() { event::avatars(jids); } }).size_full()} },
                 None => rsx! { <div /> },
             }}
           </div>
         </div>
         <div class="flex-1 min-w-0">
-          <Conversation name={current} chat={selected.get()} inbox={inbox} shift={shift} />
+          <Conversation name={current} avatar={face} chat={selected.get()} inbox={inbox} shift={shift} />
         </div>
         <div class="absolute top-0 left-0 pointer-events-none">{canvas(move |_, _| { let _ = burst.get(); }).w(px(1.0)).h(px(1.0))}</div>
         {offline_banner(offline)}

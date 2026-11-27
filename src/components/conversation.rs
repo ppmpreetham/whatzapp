@@ -9,7 +9,7 @@ use crate::{theme, utils::{cx, initial}};
 const ROUND: &str = "shrink-0 rounded-full flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-95";
 
 #[component]
-pub fn Conversation(name: SharedString, chat: usize, inbox: Signal<Chats>, shift: Signal<bool>) {
+pub fn Conversation(name: SharedString, avatar: SharedString, chat: usize, inbox: Signal<Chats>, shift: Signal<bool>) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
 
     let draft = use_signal(String::new());
@@ -30,10 +30,9 @@ pub fn Conversation(name: SharedString, chat: usize, inbox: Signal<Chats>, shift
     rsx! {
         <div class="relative flex flex-col w-full h-full bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style={theme::vars()}>
             <header class="relative z-[2] flex items-center gap-3 px-4 py-3 bg-[color:var(--wz-surface)]">
-                <span class="shrink-0 size-9 rounded-full flex items-center justify-center bg-[color:var(--wz-chip)] text-[15px] font-medium">{initial}</span>
+                <span class="shrink-0 size-9 rounded-[18px] overflow-hidden flex items-center justify-center bg-[color:var(--wz-chip)] text-[15px] font-medium">{if avatar.is_empty() { <span>{initial}</span> } else { <img src={crate::storage::avatars::round(&avatar)} class="size-full" /> }}</span>
                 <div class="flex-1 min-w-0 flex flex-col">
                     <span class="text-[15px] leading-5 font-medium truncate">{name}</span>
-                    <span class="text-xs leading-4 text-[color:var(--wz-muted)]">"online"</span>
                 </div>
                 <div class="shrink-0 flex gap-1 -mr-1.5">
                     <div class="group relative flex">

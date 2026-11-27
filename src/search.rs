@@ -16,7 +16,7 @@ pub fn filter(chats: &Chats, cx: &mut App, selected: Signal<usize>, query: &str)
     let found = sidebar::new(cx, selected);
     found.update(cx, |state, cx| {
         for (at, chat) in chats.list.iter().enumerate().filter(|(at, _)| scores[*at].is_some_and(|s| s >= floor)) {
-            sidebar::show(state, at, &chat.name, &chat.last);
+            sidebar::show(state, at, &chat.name, &chat.last, &chat.avatar);
         }
         cx.notify();
     });

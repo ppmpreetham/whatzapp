@@ -12,7 +12,6 @@ use crate::backend::event::{Row, State};
 use crate::components::sidebar::{self, Sidebar};
 use crate::theme;
 
-pub mod file;
 mod source;
 
 use source::{Sample, Source};
@@ -263,6 +262,8 @@ pub struct Chat {
     ids: HashMap<String, u64>,
     pub name: String,
     pub last: SharedString,
+    pub avatar: SharedString,
+    asked: bool,
     ts: u64,
     pub thread: Thread,
 }
@@ -287,7 +288,7 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: String, row: Row
     }
     let at = chats.list.iter().position(|c| c.jid == jid).unwrap_or_else(|| {
         let name = jid.split('@').next().unwrap_or_default().to_string();
-        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), ts: 0, thread: new_thread(cx, Source::Stored(VecSource::new())) });
+        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), avatar: SharedString::default(), asked: false, ts: 0, thread: new_thread(cx, Source::Stored(VecSource::new())) });
         chats.list.len() - 1
     });
     let chat = &mut chats.list[at];
@@ -317,7 +318,7 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: String, row: Row
     let sidebar = *chats.sidebar.get_or_insert_with(|| sidebar::new(cx, chats.selected));
     sidebar.update(cx, |state, cx| {
         for (k, chat) in chats.list.iter().enumerate().take(at + 1).skip(if top { 0 } else { at }) {
-            sidebar::sync(state, k, &chat.name, &chat.last);
+            sidebar::sync(state, k, &chat.name, &chat.last, &chat.avatar);
         }
         cx.notify();
     });
@@ -354,10 +355,26 @@ pub fn rename(chats: &mut Chats, cx: &mut App, jid: &str, name: String) {
         let chat = &mut chats.list[at];
         chat.name = name;
         sidebar.update(cx, |state, cx| {
-            sidebar::sync(state, at, &chat.name, &chat.last);
+            sidebar::sync(state, at, &chat.name, &chat.last, &chat.avatar);
             cx.notify();
         });
     }
+}
+
+pub fn avatar(chats: &mut Chats, cx: &mut App, jid: &str, path: String) {
+    if let (Some(at), Some(sidebar)) = (chats.list.iter().position(|c| c.jid == jid), chats.sidebar) {
+        let chat = &mut chats.list[at];
+        chat.avatar = path.into();
+        sidebar.update(cx, |state, cx| {
+            sidebar::sync(state, at, &chat.name, &chat.last, &chat.avatar);
+            cx.notify();
+        });
+    }
+}
+
+pub fn wanted(chats: &mut Chats, range: std::ops::Range<usize>) -> Vec<String> {
+    let end = range.end.min(chats.list.len());
+    chats.list[range.start.min(end)..end].iter_mut().filter_map(|c| (!std::mem::replace(&mut c.asked, true)).then(|| c.jid.clone())).collect()
 }
 
 pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row]) {
@@ -387,9 +404,9 @@ pub fn sample(chats: &mut Chats, cx: &mut App, count: usize, len: usize) {
         source.text(len - 1, &mut last);
         let name = format!("{} {}", NAMES[k % NAMES.len()], k + 1);
         rows.update(cx, |state, cx| {
-            sidebar::sync(state, k, &name, &last);
+            sidebar::sync(state, k, &name, &last, "");
             cx.notify();
         });
-        chats.list.push(Chat { jid: format!("{k}@sample"), ids: HashMap::new(), name, last: last.into(), ts: 0, thread: new_thread(cx, Source::Sample(source)) });
+        chats.list.push(Chat { jid: format!("{k}@sample"), ids: HashMap::new(), name, last: last.into(), avatar: SharedString::default(), asked: false, ts: 0, thread: new_thread(cx, Source::Sample(source)) });
     }
 }
