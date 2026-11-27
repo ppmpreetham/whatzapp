@@ -17,9 +17,8 @@ impl Session {
             (_, Event::Connected) => Session::Online { offline: false },
             (_, Event::LoggedOut) => Session::Starting,
             (Session::Online { .. }, Event::Offline) => Session::Online { offline: true },
-            (session, Event::Offline) => session,
             (_, Event::Failed(reason)) => Session::Failed(reason),
-            (session, Event::Message { .. } | Event::Pin { .. }) => session,
+            (session, _) => session,
         }
     }
 }

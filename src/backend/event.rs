@@ -2,20 +2,30 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
+pub struct Row {
+    pub mine: bool,
+    pub text: String,
+    pub id: String,
+    pub ts: u64,
+    pub pin: bool,
+}
+
 pub enum Event {
     Qr(String),
     Connected,
     LoggedOut,
     Offline,
     Failed(String),
-    Message { chat: String, name: String, mine: bool, text: String, id: String },
+    Message { chat: String, name: String, row: Row },
     Pin { chat: String, id: String, on: bool },
+    Sync(u32),
+    Older { chat: String, rows: Vec<Row> },
+    Backfilled(String),
 }
 
-pub struct Outgoing {
-    pub chat: String,
-    pub text: String,
-    pub id: String,
+pub enum Outgoing {
+    Text { chat: String, text: String, id: String },
+    Older { chat: String, loaded: usize },
 }
 
 static SINK: OnceLock<UnboundedSender<Event>> = OnceLock::new();
@@ -29,11 +39,24 @@ pub fn channel() -> Option<(UnboundedReceiver<Event>, UnboundedReceiver<Outgoing
     Some((events, outbox))
 }
 
+fn since_epoch() -> std::time::Duration {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
+}
+
 pub fn send(chat: &str, text: &str) {
-    let id = format!("3EB0{:018X}", SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
-    emit(Event::Message { chat: chat.into(), name: String::new(), mine: true, text: text.into(), id: id.clone() });
-    if let Some(out) = OUT.get() {
-        out.send(Outgoing { chat: chat.into(), text: text.into(), id }).ok();
+    let id = format!("3EB0{:018X}", since_epoch().as_nanos());
+    let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false };
+    emit(Event::Message { chat: chat.into(), name: String::new(), row });
+    queue(Outgoing::Text { chat: chat.into(), text: text.into(), id });
+}
+
+pub fn older(chat: &str, loaded: usize) {
+    queue(Outgoing::Older { chat: chat.into(), loaded });
+}
+
+fn queue(out: Outgoing) {
+    if let Some(outbox) = OUT.get() {
+        outbox.send(out).ok();
     }
 }
 

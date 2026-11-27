@@ -1,4 +1,7 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::events::{ConnectFailureReason, Event as Wa};
 use wacore::store::device::{default_history_sync_config, DevicePropsOverride};
@@ -7,7 +10,7 @@ use whatsapp_rust::{ProtocolTerminalReason, RunCompletionReason};
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::event::{emit, Event, Outgoing};
+use super::event::{emit, Event, Outgoing, Row};
 use super::store;
 
 pub enum Exit {
@@ -17,6 +20,9 @@ pub enum Exit {
 }
 
 static LOGGED_OUT: AtomicBool = AtomicBool::new(false);
+static CHUNKS: AtomicU32 = AtomicU32::new(0);
+const ON_DEMAND: i32 = 6;
+const QUIET: Duration = Duration::from_secs(20);
 
 pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
     let store = match store::open().await {
@@ -43,7 +49,7 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
     let reason = loop {
         tokio::select! {
             reason = &mut run => break reason,
-            Some(out) = outbox.recv() => deliver(&client, out).await,
+            Some(out) = outbox.recv() => handle(&client, out).await,
         }
     };
     if LOGGED_OUT.swap(false, Ordering::SeqCst) || removed(&reason) {
@@ -72,8 +78,11 @@ fn live(ctx: &MessageContext) {
     let source = &ctx.info.source;
     let chat = source.chat.to_string();
     let name = if source.is_from_me || source.is_group { "" } else { &ctx.info.push_name };
-    let text = |text: &str| Event::Message { chat: chat.as_str().into(), name: name.into(), mine: source.is_from_me, text: text.into(), id: ctx.info.id.to_string() };
-    if let Some(event) = ctx.message.text_content().map(text).or_else(|| pin(&ctx.message, &chat)) {
+    let message = |text: &str| {
+        let row = Row { mine: source.is_from_me, text: text.into(), id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false };
+        Event::Message { chat: chat.as_str().into(), name: name.into(), row }
+    };
+    if let Some(event) = ctx.message.text_content().map(message).or_else(|| pin(&ctx.message, &chat)) {
         store::save(std::slice::from_ref(&event));
         emit(event);
     }
@@ -81,6 +90,7 @@ fn live(ctx: &MessageContext) {
 
 fn history(event: &Wa) {
     let Wa::HistorySync(sync) = event else { return };
+    let progress = sync.get().and_then(|h| h.progress);
     let events: Vec<Event> = sync
         .get()
         .into_iter()
@@ -94,13 +104,15 @@ fn history(event: &Wa) {
                 .filter_map(|info| {
                     let message = info.message.as_option()?;
                     let key = info.key.as_option();
-                    let mine = key.and_then(|k| k.from_me).unwrap_or(false);
-                    let id = key.and_then(|k| k.id.clone()).unwrap_or_default();
+                    let ts = info.message_timestamp.unwrap_or_default();
                     let event = match message.text_content() {
-                        Some(text) => Event::Message { chat: chat.id.clone(), name: name.into(), mine, text: text.to_string(), id },
+                        Some(text) => {
+                            let row = Row { mine: key.and_then(|k| k.from_me).unwrap_or(false), text: text.into(), id: key.and_then(|k| k.id.clone()).unwrap_or_default(), ts, pin: false };
+                            Event::Message { chat: chat.id.clone(), name: name.into(), row }
+                        }
                         None => pin(message, &chat.id)?,
                     };
-                    Some((info.message_timestamp.unwrap_or_default(), event))
+                    Some((ts, event))
                 })
                 .collect();
             found.sort_by_key(|(at, _)| *at);
@@ -108,14 +120,50 @@ fn history(event: &Wa) {
         })
         .collect();
     store::save(&events);
-    events.into_iter().for_each(emit);
+    if sync.sync_type() == ON_DEMAND {
+        let chats: BTreeSet<&str> = events.iter().filter_map(|e| if let Event::Message { chat, .. } = e { Some(chat.as_str()) } else { None }).collect();
+        chats.into_iter().for_each(|chat| emit(Event::Backfilled(chat.into())));
+    } else {
+        events.into_iter().for_each(emit);
+        progress.into_iter().for_each(|percent| emit(Event::Sync(percent.min(99))));
+        settle();
+    }
 }
 
-async fn deliver(client: &Client, out: Outgoing) {
-    let (Ok(to), Ok(id)) = (out.chat.parse::<Jid>(), MessageId::new(&out.id)) else { return };
-    let request = SendRequest::new(&to, wa::Message::text(out.text.as_str())).with_options(SendOptions::default().with_message_id(id));
-    store::save(&[Event::Message { chat: out.chat, name: String::new(), mine: true, text: out.text, id: out.id }]);
+fn settle() {
+    let chunk = CHUNKS.fetch_add(1, Ordering::SeqCst) + 1;
+    tokio::spawn(async move {
+        tokio::time::sleep(QUIET).await;
+        if CHUNKS.load(Ordering::SeqCst) == chunk {
+            emit(Event::Sync(100));
+        }
+    });
+}
+
+async fn handle(client: &Arc<Client>, out: Outgoing) {
+    match out {
+        Outgoing::Text { chat, text, id } => deliver(client, chat, text, id).await,
+        Outgoing::Older { chat, loaded } => older(client, chat, loaded).await,
+    }
+}
+
+async fn deliver(client: &Client, chat: String, text: String, id: String) {
+    let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return };
+    let request = SendRequest::new(&to, wa::Message::text(text.as_str())).with_options(SendOptions::default().with_message_id(message_id));
+    let row = Row { mine: true, text, id, ts: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(), pin: false };
+    store::save(&[Event::Message { chat, name: String::new(), row }]);
     client.send(request).await.ok();
+}
+
+async fn older(client: &Arc<Client>, chat: String, loaded: usize) {
+    let rows = store::before(&chat, loaded);
+    if rows.is_empty() {
+        if let (Some((id, mine, ts)), Ok(jid)) = (store::oldest(&chat), chat.parse::<Jid>()) {
+            client.fetch_message_history(&jid, &id, mine, ts as i64, store::PAGE as i32).await.ok();
+        }
+    } else {
+        emit(Event::Older { chat, rows });
+    }
 }
 
 fn removed(reason: &RunCompletionReason) -> bool {
