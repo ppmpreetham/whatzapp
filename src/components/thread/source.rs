@@ -95,7 +95,7 @@ impl ItemSource for Source {
                     let mine = s.mine(i);
                     let first = i == 0 || s.mine(i - 1) != mine;
                     let last = i + 1 == s.len || s.mine(i + 1) != mine;
-                    let data = [u8::from(last), u8::from(mine && i == s.last_mine), 0, 0, 0, 0];
+                    let data = [u8::from(last), u8::from(mine && i == s.last_mine), 0, u8::from(i + 1 == s.len), 0, 0, 0, 0];
                     page.push(&Record { id: i as u64 + 1, sender: u16::from(mine), flags: if first { FLAG_HEADER } else { 0 }, text: &text, data: &data, ..Record::new(0) });
                 }
             }

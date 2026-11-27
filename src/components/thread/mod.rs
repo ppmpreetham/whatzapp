@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -27,15 +28,19 @@ const TAIL: f32 = 6.0;
 const WIDEST: f32 = 0.78;
 const STATUS_FONT: f32 = 12.0;
 const STATUS_H: f32 = 16.0;
+const PIN: f32 = 16.0;
+const COMPOSER: f32 = 64.0;
 const POP_MS: f32 = 200.0;
 const FADE_MS: f32 = 120.0;
 
 const MINE: u16 = 1;
 const TAIL_AT: usize = 0;
 const STATUS_AT: usize = 1;
-const BORN_AT: usize = 2;
+const PIN_AT: usize = 2;
+const LAST_AT: usize = 3;
+const BORN_AT: usize = 4;
 
-type Data = [u8; 6];
+type Data = [u8; 8];
 
 fn data(rec: &Record<'_>) -> Data {
     Data::try_from(rec.data).unwrap_or_default()
@@ -85,6 +90,14 @@ impl Style {
             muted: theme::rgba("muted.foreground"),
         }
     }
+
+    fn toggle(&mut self, id: Option<u64>) {
+        self.selected = if self.selected == id { None } else { id };
+    }
+
+    fn selected(&self) -> Option<u64> {
+        self.selected
+    }
 }
 
 impl Measurer for Style {
@@ -101,7 +114,7 @@ impl Measurer for Style {
     }
 
     fn chrome(&self, rec: &Record<'_>) -> f32 {
-        2.0 * PAD_Y + gap(rec) + if data(rec)[STATUS_AT] != 0 { STATUS_H } else { 0.0 }
+        2.0 * PAD_Y + gap(rec) + if data(rec)[STATUS_AT] != 0 { STATUS_H } else { 0.0 } + if data(rec)[LAST_AT] != 0 { COMPOSER } else { 0.0 }
     }
 }
 
@@ -135,6 +148,10 @@ impl ItemPainter for Style {
         for i in 0..lines.count() {
             sink.text(bx + PAD_X * scale, by + (PAD_Y + LINE * (i as f32 + 0.5)) * scale, lines.line(rec.text, i), FONT * scale, ink);
         }
+        if d[PIN_AT] != 0 {
+            let at = if mine { x - PIN - 4.0 } else { x + w + 4.0 };
+            sink.image(Rect::new(at, y + rise + (h - PIN) * 0.5, PIN, PIN), "public/icons/pin.svg");
+        }
         if d[STATUS_AT] != 0 {
             let label = "Delivered";
             let lw = sink.text_width(label, STATUS_FONT);
@@ -149,11 +166,11 @@ impl ItemPainter for Style {
 
 pub fn select(i: usize, list: &mut List<Source, Style>) {
     let id = list.source.id_at(i);
-    list.style.selected = if list.style.selected == id { None } else { id };
+    list.style.toggle(id);
 }
 
 pub fn copy(state: &ListState<Source, Style>) -> Option<String> {
-    let i = state.source.index_of(state.style.selected?)?;
+    let i = state.source.index_of(state.style.selected()?)?;
     state.source.text_of(i)
 }
 
@@ -180,14 +197,20 @@ fn append(list: &mut List<Source, Style>, mine: bool, text: String) {
     let n = v.len();
     let sender = u16::from(mine);
     let first = n == 0 || v.get(n - 1).is_some_and(|p| p.sender != sender);
-    if !first {
-        tweak(v, view, n - 1, |d| d[TAIL_AT] = 0);
+    if n > 0 {
+        tweak(v, view, n - 1, |d| {
+            d[LAST_AT] = 0;
+            if !first {
+                d[TAIL_AT] = 0;
+            }
+        });
     }
     if mine && let Some(i) = (0..n).rev().find(|&i| v.get(i).is_some_and(|m| m.sender == MINE)) {
         tweak(v, view, i, |d| d[STATUS_AT] = 0);
     }
-    let mut d: Data = [0; 6];
+    let mut d: Data = [0; 8];
     d[TAIL_AT] = 1;
+    d[LAST_AT] = 1;
     d[STATUS_AT] = u8::from(mine);
     d[BORN_AT..].copy_from_slice(&now_ms().to_le_bytes());
     let bytes = text.len() as u64;
@@ -195,9 +218,16 @@ fn append(list: &mut List<Source, Style>, mine: bool, text: String) {
     let _ = view.appended(1, bytes);
 }
 
+fn mark(list: &mut List<Source, Style>, i: usize, on: bool) {
+    if let List { source: Source::Stored(v), view, .. } = list {
+        tweak(v, view, i, |d| d[PIN_AT] = u8::from(on));
+    }
+}
+
 #[derive(Clone)]
 pub struct Chat {
     pub jid: String,
+    ids: HashMap<String, usize>,
     pub name: String,
     pub last: SharedString,
     pub thread: Thread,
@@ -216,10 +246,10 @@ impl Chats {
     }
 }
 
-pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: String, mine: bool, text: String) {
+pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: String, mine: bool, text: String, id: String) {
     let at = chats.list.iter().position(|c| c.jid == jid).unwrap_or_else(|| {
         let name = jid.split('@').next().unwrap_or_default().to_string();
-        chats.list.push(Chat { jid, name, last: SharedString::default(), thread: new_thread(cx, Source::Stored(VecSource::new())) });
+        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), thread: new_thread(cx, Source::Stored(VecSource::new())) });
         chats.list.len() - 1
     });
     let chat = &mut chats.list[at];
@@ -227,15 +257,29 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: String, mine: bo
         chat.name = name;
     }
     chat.last = text.clone().into();
-    chat.thread.update(cx, |state, cx| {
+    let n = chat.thread.update(cx, |state, cx| {
         append(state, mine, text);
         cx.notify();
+        state.source.len() - 1
     });
+    if !id.is_empty() {
+        chat.ids.insert(id, n);
+    }
     let sidebar = *chats.sidebar.get_or_insert_with(|| sidebar::new(cx, chats.selected));
     sidebar.update(cx, |state, cx| {
         sidebar::sync(state, at, &chat.name, &chat.last);
         cx.notify();
     });
+}
+
+pub fn pin(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, on: bool) {
+    let found = chats.list.iter().find(|c| c.jid == jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
+    if let Some((thread, i)) = found {
+        thread.update(cx, |state, cx| {
+            mark(state, i, on);
+            cx.notify();
+        });
+    }
 }
 
 const NAMES: [&str; 8] = ["Alice Johnson", "Bob", "Family group", "Work chat", "Mum", "College friends", "Flat 4B", "Gym buddies"];
@@ -251,6 +295,6 @@ pub fn sample(chats: &mut Chats, cx: &mut App, count: usize, len: usize) {
             sidebar::sync(state, k, &name, &last);
             cx.notify();
         });
-        chats.list.push(Chat { jid: format!("{k}@sample"), name, last: last.into(), thread: new_thread(cx, Source::Sample(source)) });
+        chats.list.push(Chat { jid: format!("{k}@sample"), ids: HashMap::new(), name, last: last.into(), thread: new_thread(cx, Source::Sample(source)) });
     }
 }

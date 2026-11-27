@@ -4,7 +4,7 @@ use crate::{theme, utils};
 use crate::components::conversation::Conversation;
 use crate::backend::event::Event;
 use crate::backend::init;
-use crate::components::thread::{push, sample, Chats};
+use crate::components::thread::{pin, push, sample, Chats};
 use crate::components::burn::Burn;
 use crate::pages::stepper::Stepper;
 use crate::backend::session::Session;
@@ -36,10 +36,11 @@ pub fn App(ui: UiSender) {
                     let mut messages = false;
                     for event in batch {
                         match event {
-                            Event::Message { chat, name, mine, text } => {
-                                inbox.update(|c| push(c, cx, chat, name, mine, text));
+                            Event::Message { chat, name, mine, text, id } => {
+                                inbox.update(|c| push(c, cx, chat, name, mine, text, id));
                                 messages = true;
                             }
+                            Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
                             event => {
                                 if let (Session::Pairing(code), Event::Connected) = (session.get(), &event) {
                                     burn_code.set(Some(code));
@@ -93,7 +94,7 @@ pub fn App(ui: UiSender) {
           </div>
           <div class="flex-1 min-h-0">
             {match sidebar {
-                Some(rows) => rsx! { {variable_list(&rows).on_item_click(move |i, _| selected.set(i)).on_item_hover(|item, list| list.style.hovered = item.map(|i| i as u64 + 1)).size_full()} },
+                Some(rows) => rsx! { {variable_list(&rows).on_item_click(move |i, _| selected.set(i)).on_item_hover(|item, list| list.style.hover(item)).size_full()} },
                 None => rsx! { <div /> },
             }}
           </div>

@@ -60,11 +60,19 @@ fn full_history() -> DevicePropsOverride {
         .with_history_sync_config(default_history_sync_config().with_full_sync_days_limit(365).with_on_demand_ready(true).with_complete_on_demand_ready(true))
 }
 
+fn pin(message: &wa::Message, chat: &str) -> Option<Event> {
+    let pin = message.pin_in_chat_message.as_option()?;
+    let id = pin.key.as_option()?.id.clone()?;
+    let on = !matches!(pin.r#type, Some(wa::message::pin_in_chat_message::Type::UnpinForAll));
+    Some(Event::Pin { chat: chat.into(), id, on })
+}
+
 fn live(ctx: &MessageContext) {
-    if let Some(text) = ctx.message.text_content() {
-        let source = &ctx.info.source;
-        let name = if source.is_from_me || source.is_group { "" } else { &ctx.info.push_name };
-        let event = Event::Message { chat: source.chat.to_string(), name: name.into(), mine: source.is_from_me, text: text.to_string() };
+    let source = &ctx.info.source;
+    let chat = source.chat.to_string();
+    let name = if source.is_from_me || source.is_group { "" } else { &ctx.info.push_name };
+    let text = |text: &str| Event::Message { chat: chat.as_str().into(), name: name.into(), mine: source.is_from_me, text: text.into(), id: ctx.info.id.to_string() };
+    if let Some(event) = ctx.message.text_content().map(text).or_else(|| pin(&ctx.message, &chat)) {
         store::save(std::slice::from_ref(&event));
         emit(event);
     }
@@ -83,9 +91,15 @@ fn history(event: &Wa) {
                 .iter()
                 .filter_map(|m| m.message.as_option())
                 .filter_map(|info| {
-                    let text = info.message.as_option()?.text_content()?;
-                    let mine = info.key.as_option().and_then(|k| k.from_me).unwrap_or(false);
-                    Some((info.message_timestamp.unwrap_or_default(), Event::Message { chat: chat.id.clone(), name: name.into(), mine, text: text.to_string() }))
+                    let message = info.message.as_option()?;
+                    let key = info.key.as_option();
+                    let mine = key.and_then(|k| k.from_me).unwrap_or(false);
+                    let id = key.and_then(|k| k.id.clone()).unwrap_or_default();
+                    let event = match message.text_content() {
+                        Some(text) => Event::Message { chat: chat.id.clone(), name: name.into(), mine, text: text.to_string(), id },
+                        None => pin(message, &chat.id)?,
+                    };
+                    Some((info.message_timestamp.unwrap_or_default(), event))
                 })
                 .collect();
             found.sort_by_key(|(at, _)| *at);
@@ -97,10 +111,10 @@ fn history(event: &Wa) {
 }
 
 async fn deliver(client: &Client, out: Outgoing) {
-    let Ok(to) = out.chat.parse::<Jid>() else { return };
-    let message = wa::Message::text(out.text.as_str());
-    store::save(&[Event::Message { chat: out.chat, name: String::new(), mine: true, text: out.text }]);
-    client.send_message(to, message).await.ok();
+    let (Ok(to), Ok(id)) = (out.chat.parse::<Jid>(), MessageId::new(&out.id)) else { return };
+    let request = SendRequest::new(&to, wa::Message::text(out.text.as_str())).with_options(SendOptions::default().with_message_id(id));
+    store::save(&[Event::Message { chat: out.chat, name: String::new(), mine: true, text: out.text, id: out.id }]);
+    client.send(request).await.ok();
 }
 
 fn removed(reason: &RunCompletionReason) -> bool {

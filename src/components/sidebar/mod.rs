@@ -22,7 +22,7 @@ const PREVIEW_CHARS: usize = 100;
 pub struct Rows {
     pal: Palette,
     selected: Signal<usize>,
-    pub hovered: Option<u64>,
+    hovered: Option<u64>,
     active: Rgba,
     hover: Rgba,
     chip: Rgba,
@@ -44,6 +44,10 @@ impl Rows {
             ink: theme::rgba("foreground"),
             muted: theme::rgba("muted.foreground"),
         }
+    }
+
+    pub fn hover(&mut self, item: Option<usize>) {
+        self.hovered = item.map(|i| i as u64 + 1);
     }
 }
 

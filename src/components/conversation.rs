@@ -10,7 +10,7 @@ const ROUND: &str = "shrink-0 rounded-full flex items-center justify-center tran
 
 #[component]
 pub fn Conversation(name: SharedString, chat: usize, inbox: Signal<Chats>) {
-    let thread = inbox.with(|c| c.list.get(chat).map(|c| c.thread.clone()));
+    let thread = inbox.with(|c| c.list.get(chat).map(|c| c.thread));
 
     let draft = use_signal(String::new());
     let shift = use_signal(false);
@@ -29,7 +29,7 @@ pub fn Conversation(name: SharedString, chat: usize, inbox: Signal<Chats>) {
     let initial = initial(&name);
 
     rsx! {
-        <div class="flex flex-col w-full h-full bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style={theme::vars()}>
+        <div class="relative flex flex-col w-full h-full bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style={theme::vars()}>
             <header class="relative z-[2] flex items-center gap-3 px-4 py-3 bg-[color:var(--wz-surface)]">
                 <span class="shrink-0 size-9 rounded-full flex items-center justify-center bg-[color:var(--wz-chip)] text-[15px] font-medium">{initial}</span>
                 <div class="flex-1 min-w-0 flex flex-col">
@@ -54,7 +54,7 @@ pub fn Conversation(name: SharedString, chat: usize, inbox: Signal<Chats>) {
                 }}
             </div>
 
-            <div class="flex items-end gap-2 px-4 pt-2 pb-4 bg-[color:var(--wz-bg)]">
+            <div class="absolute bottom-0 inset-x-0 flex items-end gap-2 px-4 pt-2 pb-4">
                 <label class="flex-1 min-w-0 flex items-center min-h-10 px-3.5 rounded-[20px] bg-[color:var(--wz-surface)] text-[color:var(--wz-fg)] focus-within:bg-[color:var(--wz-chip)]">
                     <textarea class="flex-1 min-w-0 py-2.5 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)] field-sizing-content max-h-32" rows="1" live="true" placeholder="Type a message"
                               value={draft.get()}

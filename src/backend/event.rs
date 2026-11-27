@@ -1,4 +1,5 @@
 use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
 pub enum Event {
@@ -7,12 +8,14 @@ pub enum Event {
     LoggedOut,
     Offline,
     Failed(String),
-    Message { chat: String, name: String, mine: bool, text: String },
+    Message { chat: String, name: String, mine: bool, text: String, id: String },
+    Pin { chat: String, id: String, on: bool },
 }
 
 pub struct Outgoing {
     pub chat: String,
     pub text: String,
+    pub id: String,
 }
 
 static SINK: OnceLock<UnboundedSender<Event>> = OnceLock::new();
@@ -27,9 +30,10 @@ pub fn channel() -> Option<(UnboundedReceiver<Event>, UnboundedReceiver<Outgoing
 }
 
 pub fn send(chat: &str, text: &str) {
-    emit(Event::Message { chat: chat.into(), name: String::new(), mine: true, text: text.into() });
+    let id = format!("3EB0{:018X}", SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+    emit(Event::Message { chat: chat.into(), name: String::new(), mine: true, text: text.into(), id: id.clone() });
     if let Some(out) = OUT.get() {
-        out.send(Outgoing { chat: chat.into(), text: text.into() }).ok();
+        out.send(Outgoing { chat: chat.into(), text: text.into(), id }).ok();
     }
 }
 
