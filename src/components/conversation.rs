@@ -9,11 +9,10 @@ use crate::{theme, utils::{cx, initial}};
 const ROUND: &str = "shrink-0 rounded-full flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-95";
 
 #[component]
-pub fn Conversation(name: SharedString, chat: usize, inbox: Signal<Chats>) {
+pub fn Conversation(name: SharedString, chat: usize, inbox: Signal<Chats>, shift: Signal<bool>) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
 
     let draft = use_signal(String::new());
-    let shift = use_signal(false);
 
     let ready = draft.with(|d| !d.trim().is_empty());
 
@@ -56,11 +55,10 @@ pub fn Conversation(name: SharedString, chat: usize, inbox: Signal<Chats>) {
 
             <div class="absolute bottom-0 left-0 right-[10px] flex items-end gap-2 px-4 pt-2 pb-4">
                 <label class="flex-1 min-w-0 flex items-center min-h-10 px-3.5 rounded-[20px] bg-[color:var(--wz-surface)] text-[color:var(--wz-fg)] focus-within:bg-[color:var(--wz-chip)]">
-                    <textarea class="flex-1 min-w-0 py-2.5 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)] field-sizing-content max-h-32" rows="1" live="true" placeholder="Type a message"
+                    <textarea id="composer" class="flex-1 min-w-0 py-2.5 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)] field-sizing-content max-h-32" rows="1" live="true" placeholder="Type a message"
                               value={draft.get()}
-                              onKeyDown={move |e| shift.set(e.keystroke.modifiers.shift)}
                               onInput={move |e| {
-                                  let v = e.value.clone();
+                                  let v = e.value.replace('\t', "");
                                   // send on enter unless shift was held
                                   if v.ends_with('\n') && !shift.get() {
                                       draft.set(v.trim_end().to_string());

@@ -1,6 +1,6 @@
 use blenderui::prelude::*;
 use blenderui::vlist::variable_list;
-use crate::{search, theme, utils};
+use crate::{keys, search, theme, utils};
 use crate::components::conversation::Conversation;
 use crate::backend::event::{self, Event};
 use crate::backend::init;
@@ -19,6 +19,7 @@ pub fn App(ui: UiSender) {
     let burn_code = use_signal(None::<String>);
     let sync = use_signal(None::<u32>);
     let query = use_signal(String::new());
+    let shift = use_signal(false);
     let found = use_signal(None::<Sidebar>);
     let finder = ui.clone();
     let selected = use_signal(0usize);
@@ -72,13 +73,6 @@ pub fn App(ui: UiSender) {
     }, []);
 
     let (current, count, sidebar) = inbox.with(|c| (c.list.get(selected.get()).map_or_else(String::new, |c| c.name.clone()), c.list.len(), c.sidebar));
-    let cycle = move |e: &KeyDownEvent| {
-        let m = e.keystroke.modifiers;
-        if count > 0 && m.control && e.keystroke.key.to_ascii_lowercase().ends_with("tab") {
-            selected.set((selected.get() + if m.shift { count - 1 } else { 1 }) % count);
-        }
-    };
-
     let find = move |text: String| {
         query.set(text.clone());
         finder.send(move |cx| found.set(inbox.with(|c| search::filter(c, cx, selected, &text))));
@@ -102,7 +96,7 @@ pub fn App(ui: UiSender) {
     };
 
     let chats_view = |burn_code: Option<String>, offline: bool| rsx! {
-      <body class="m-0 size-full flex flex-row relative" onKeyDown={move |e| cycle(e)} style={utils::style(&[("background-color", "background"), ("color", "foreground")])}>
+      <body class="m-0 size-full flex flex-row relative" onKeyDownCapture={move |e, w, cx| keys::handle(e, w, cx, count, selected, shift)} style={utils::style(&[("background-color", "background"), ("color", "foreground")])}>
         <div class="w-96 shrink-0 flex flex-col overflow-hidden border-r" style={utils::style(&[("border-color", "border")])}>
           <div class="flex items-center justify-between px-4 py-3">
             <span class="text-lg font-semibold">"Chats"</span>
@@ -116,9 +110,9 @@ pub fn App(ui: UiSender) {
           }}
           <label class="ml-2 mr-[18px] mb-2 px-3 h-9 flex items-center gap-2 rounded-lg" style={utils::style(&[("background-color", "secondary.background")])}>
             <img src="public/icons/search.svg" width="16" height="16" />
-            <textarea class="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5" style={utils::style(&[("color", "foreground")])} rows="1" live="true" placeholder="Search" value={query.get()} onInput={move |e| find(e.value.replace('\n', ""))} />
+            <textarea class="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5" style={utils::style(&[("color", "foreground")])} rows="1" live="true" placeholder="Search" value={query.get()} onInput={move |e| find(e.value.replace(['\n', '\t'], ""))} />
           </label>
-          <div class="flex-1 min-h-0">
+          <div class="flex-1 min-h-0" onClick={move |_, w, _| w.focus_input("composer")}>
             {match found.get().or(sidebar) {
                 Some(rows) => rsx! { {variable_list(&rows).on_item_click(move |i, list| sidebar::chat(list, i).into_iter().for_each(|at| selected.set(at))).on_item_hover(|item, list| sidebar::hover(list, item)).size_full()} },
                 None => rsx! { <div /> },
@@ -126,7 +120,7 @@ pub fn App(ui: UiSender) {
           </div>
         </div>
         <div class="flex-1 min-w-0">
-          <Conversation name={current} chat={selected.get()} inbox={inbox} />
+          <Conversation name={current} chat={selected.get()} inbox={inbox} shift={shift} />
         </div>
         <div class="absolute top-0 left-0 pointer-events-none">{canvas(move |_, _| { let _ = burst.get(); }).w(px(1.0)).h(px(1.0))}</div>
         {offline_banner(offline)}
