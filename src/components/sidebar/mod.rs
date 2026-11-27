@@ -48,9 +48,6 @@ impl Rows {
         }
     }
 
-    pub fn hover(&mut self, item: Option<usize>) {
-        self.hovered = item.map(|i| i as u64 + 1);
-    }
 }
 
 impl Measurer for Rows {
@@ -128,16 +125,31 @@ pub fn new(cx: &mut App, selected: Signal<usize>) -> Sidebar {
     cx.new(|cx| ListState::new(list, cx))
 }
 
+pub fn hover(list: &mut List<VecSource, Rows>, item: Option<usize>) {
+    list.style.hovered = item.and_then(|i| list.source.get(i)).map(|m| m.id);
+}
+
+pub fn chat(list: &List<VecSource, Rows>, item: usize) -> Option<usize> {
+    list.source.get(item).map(|m| m.id as usize - 1)
+}
+
+fn preview(last: &str) -> String {
+    last.lines().next().unwrap_or("").chars().take(PREVIEW_CHARS).collect()
+}
+
+pub fn show(list: &mut List<VecSource, Rows>, at: usize, name: &str, last: &str) {
+    list.source.push(Message { id: at as u64 + 1, text: name.into(), data: preview(last).into_bytes(), ..Message::default() });
+    let _ = list.view.appended(1, name.len() as u64);
+}
+
 pub fn sync(list: &mut List<VecSource, Rows>, at: usize, name: &str, last: &str) {
-    let preview: String = last.lines().next().unwrap_or("").chars().take(PREVIEW_CHARS).collect();
     if at == list.source.len() {
-        list.source.push(Message { id: at as u64 + 1, text: name.into(), data: preview.into_bytes(), ..Message::default() });
-        let _ = list.view.appended(1, name.len() as u64);
+        show(list, at, name, last);
     } else {
         if let Some(old) = list.source.get(at).filter(|m| m.text != name).map(|m| m.text.len() as u64) {
             list.source.set_text(at, name);
             list.view.edited(at, old, name.len() as u64);
         }
-        list.source.set_data(at, preview.as_bytes());
+        list.source.set_data(at, preview(last).as_bytes());
     }
 }

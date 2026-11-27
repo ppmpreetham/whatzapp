@@ -1,12 +1,12 @@
 use blenderui::prelude::*;
 use blenderui::vlist::variable_list;
-use crate::{theme, utils};
+use crate::{search, theme, utils};
 use crate::components::conversation::Conversation;
 use crate::backend::event::{self, Event};
 use crate::backend::init;
 use crate::components::thread::{loaded, older, pin, push, sample, Chats};
 use crate::components::burn::Burn;
-use crate::components::sidebar::syncing::Syncing;
+use crate::components::sidebar::{self, syncing::Syncing, Sidebar};
 use crate::pages::stepper::Stepper;
 use crate::backend::session::Session;
 use blenderui::motion::use_motion_value;
@@ -18,6 +18,9 @@ pub fn App(ui: UiSender) {
     let session = use_signal(Session::default());
     let burn_code = use_signal(None::<String>);
     let sync = use_signal(None::<u32>);
+    let query = use_signal(String::new());
+    let found = use_signal(None::<Sidebar>);
+    let finder = ui.clone();
     let selected = use_signal(0usize);
     let inbox = use_signal(Chats::new(selected));
     let burst = use_motion_value(0.0);
@@ -71,6 +74,11 @@ pub fn App(ui: UiSender) {
         }
     };
 
+    let find = move |text: String| {
+        query.set(text.clone());
+        finder.send(move |cx| found.set(inbox.with(|c| search::filter(c, cx, selected, &text))));
+    };
+
     let stepper = |session: Session| rsx! {
       <body class="m-0 size-full" style={utils::style(&[("background-color", "background"), ("color", "foreground")])}>
         <Stepper session={session} />
@@ -101,13 +109,13 @@ pub fn App(ui: UiSender) {
               Some(percent) => rsx! { <Syncing percent={percent} /> },
               None => rsx! { <div /> },
           }}
-          <div class="ml-2 mr-[18px] mb-2 px-3 h-9 flex items-center gap-2 rounded-lg cursor-pointer" style={utils::style(&[("background-color", "secondary.background"), ("color", "muted.foreground")])}>
+          <label class="ml-2 mr-[18px] mb-2 px-3 h-9 flex items-center gap-2 rounded-lg" style={utils::style(&[("background-color", "secondary.background")])}>
             <img src="public/icons/search.svg" width="16" height="16" />
-            <span class="text-sm">"Search"</span>
-          </div>
+            <textarea class="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5" style={utils::style(&[("color", "foreground")])} rows="1" live="true" placeholder="Search" value={query.get()} onInput={move |e| find(e.value.replace('\n', ""))} />
+          </label>
           <div class="flex-1 min-h-0">
-            {match sidebar {
-                Some(rows) => rsx! { {variable_list(&rows).on_item_click(move |i, _| selected.set(i)).on_item_hover(|item, list| list.style.hover(item)).size_full()} },
+            {match found.get().or(sidebar) {
+                Some(rows) => rsx! { {variable_list(&rows).on_item_click(move |i, list| sidebar::chat(list, i).into_iter().for_each(|at| selected.set(at))).on_item_hover(|item, list| sidebar::hover(list, item)).size_full()} },
                 None => rsx! { <div /> },
             }}
           </div>
