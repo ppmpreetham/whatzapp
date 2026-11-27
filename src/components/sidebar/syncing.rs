@@ -2,9 +2,7 @@ use blenderui::prelude::*;
 use crate::utils;
 
 #[component]
-pub fn Syncing() {
-    let progress = use_signal(1);
-    let percent = progress.get();
+pub fn Syncing(percent: u32) {
     rsx! {
         <div class="ml-2 mr-[18px] mb-2 p-2.5 rounded-xl border flex flex-col gap-2.5" style={utils::style(&[("background-color", "bubble.out.background"), ("color", "bubble.out.foreground"), ("border-color", "primary.background")])}>
             <div class="text-md leading-5 font-medium">"Syncing"</div>
