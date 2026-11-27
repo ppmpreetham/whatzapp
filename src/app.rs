@@ -2,9 +2,9 @@ use blenderui::prelude::*;
 use blenderui::vlist::variable_list;
 use crate::{theme, utils};
 use crate::components::conversation::Conversation;
-use crate::backend::event::Event;
+use crate::backend::event::{self, Event};
 use crate::backend::init;
-use crate::components::thread::{pin, push, sample, Chats};
+use crate::components::thread::{loaded, older, pin, push, sample, Chats};
 use crate::components::burn::Burn;
 use crate::components::sidebar::syncing::Syncing;
 use crate::pages::stepper::Stepper;
@@ -17,6 +17,7 @@ use blenderui::UiSender;
 pub fn App(ui: UiSender) {
     let session = use_signal(Session::default());
     let burn_code = use_signal(None::<String>);
+    let sync = use_signal(None::<u32>);
     let selected = use_signal(0usize);
     let inbox = use_signal(Chats::new(selected));
     let burst = use_motion_value(0.0);
@@ -37,11 +38,14 @@ pub fn App(ui: UiSender) {
                     let mut messages = false;
                     for event in batch {
                         match event {
-                            Event::Message { chat, name, mine, text, id } => {
-                                inbox.update(|c| push(c, cx, chat, name, mine, text, id));
+                            Event::Message { chat, name, row } => {
+                                inbox.update(|c| push(c, cx, chat, name, row));
                                 messages = true;
                             }
+                            Event::Older { chat, rows } => inbox.update(|c| older(c, cx, &chat, &rows)),
+                            Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
                             Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
+                            Event::Sync(percent) => sync.set((percent < 100).then(|| percent.max(sync.get().unwrap_or(0)))),
                             event => {
                                 if let (Session::Pairing(code), Event::Connected) = (session.get(), &event) {
                                     burn_code.set(Some(code));
@@ -93,7 +97,10 @@ pub fn App(ui: UiSender) {
               <img src="public/icons/search.svg" width="16" height="16" />
             </div>
           </div>
-          <Syncing />
+          {match sync.get() {
+              Some(percent) => rsx! { <Syncing percent={percent} /> },
+              None => rsx! { <div /> },
+          }}
           <div class="ml-2 mr-[18px] mb-2 px-3 h-9 flex items-center gap-2 rounded-lg cursor-pointer" style={utils::style(&[("background-color", "secondary.background"), ("color", "muted.foreground")])}>
             <img src="public/icons/search.svg" width="16" height="16" />
             <span class="text-sm">"Search"</span>
