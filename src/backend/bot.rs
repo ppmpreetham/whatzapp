@@ -12,6 +12,8 @@ use whatsapp_rust::{AppStateResyncMode, ProtocolTerminalReason, RunCompletionRea
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::event::{emit, Event, Outgoing, Row, State};
+use super::media::{content, Media};
+use super::journal::{self, Journal};
 use super::store;
 
 pub enum Exit {
@@ -33,10 +35,14 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
     let bot = Bot::builder()
         .with_backend(store)
         .with_device_props(full_history())
+        .with_history_sync_durability_hook(Journal)
         .on_qr_code(|code, _| async move { emit(Event::Qr(code)) })
         .on_connected(|client| async move {
             emit(Event::Connected);
-            tokio::spawn(async move { names(&client).await });
+            tokio::spawn(async move {
+                journal::resume(&client).await;
+                names(&client).await;
+            });
         })
         .on_logged_out(|_| async { LOGGED_OUT.store(true, Ordering::SeqCst) })
         .on_event_for(&[EventKind::HistorySync, EventKind::Receipt, EventKind::ContactUpdate], |event, client| async move {
@@ -95,21 +101,21 @@ async fn canon(client: &Client, chat: &str) -> String {
 async fn live(ctx: &MessageContext) {
     let source = &ctx.info.source;
     let chat = canon(&ctx.client, &source.chat.to_string()).await;
-    let name = store::name(&chat).unwrap_or_else(|| if source.is_from_me || source.is_group { String::new() } else { ctx.info.push_name.to_string() });
-    let message = |text: &str| {
-        let row = Row { mine: source.is_from_me, text: text.into(), id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false, state: if source.is_from_me { State::Sent } else { State::None } };
+    let name = if source.is_from_me || source.is_group { "" } else { &ctx.info.push_name };
+    let message = |(text, media): (String, Option<Media>)| {
+        let row = Row { mine: source.is_from_me, text, id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false, media, state: if source.is_from_me { State::Sent } else { State::None } };
         Event::Message { chat: chat.as_str().into(), name: name.into(), row }
     };
     log::info!("live {} from {chat} offline={} text={}", ctx.info.id, ctx.info.is_offline, ctx.message.text_content().is_some());
-    if let Some(event) = ctx.message.text_content().map(message).or_else(|| pin(&ctx.message, &chat)) {
-        store::save(std::slice::from_ref(&event));
+    if let Some(mut event) = content(&ctx.message).map(message).or_else(|| pin(&ctx.message, &chat)) {
+        store::save(std::slice::from_mut(&mut event));
         emit(event);
     }
 }
 
 fn status(chat: &str, id: &str, state: State) {
-    let event = Event::Status { chat: chat.into(), id: id.into(), state };
-    store::save(std::slice::from_ref(&event));
+    let mut event = Event::Status { chat: chat.into(), id: id.into(), state };
+    store::save(std::slice::from_mut(&mut event));
     emit(event);
 }
 
@@ -126,8 +132,8 @@ async fn contact(event: &Wa, client: &Client) {
     let Wa::ContactUpdate(c) = event else { return };
     let name = c.action.full_name.as_deref().or(c.action.first_name.as_deref()).unwrap_or_default().trim();
     if !name.is_empty() {
-        let event = Event::Name { chat: canon(client, &c.jid.to_string()).await, name: name.into() };
-        store::save(std::slice::from_ref(&event));
+        let mut event = Event::Name { chat: canon(client, &c.jid.to_string()).await, name: name.into() };
+        store::save(std::slice::from_mut(&mut event));
         emit(event);
     }
 }
@@ -169,10 +175,10 @@ async fn history(event: &Wa, client: &Client) {
                     let message = info.message.as_option()?;
                     let key = info.key.as_option();
                     let ts = info.message_timestamp.unwrap_or_default();
-                    let event = match message.text_content() {
-                        Some(text) => {
+                    let event = match content(message) {
+                        Some((text, media)) => {
                             let mine = key.and_then(|k| k.from_me).unwrap_or(false);
-                            let row = Row { mine, text: text.into(), id: key.and_then(|k| k.id.clone()).unwrap_or_default(), ts, pin: false, state: delivered(mine, info.status.map(|s| s as i32)) };
+                            let row = Row { mine, text, id: key.and_then(|k| k.id.clone()).unwrap_or_default(), ts, pin: false, media, state: delivered(mine, info.status.map(|s| s as i32)) };
                             Event::Message { chat: chat.id.clone(), name: name.into(), row }
                         }
                         None => pin(message, &chat.id)?,
@@ -189,7 +195,7 @@ async fn history(event: &Wa, client: &Client) {
             *chat = canon(client, chat).await;
         }
     }
-    store::save(&events);
+    store::save(&mut events);
     if sync.sync_type() == ON_DEMAND {
         let chats: BTreeSet<&str> = events.iter().filter_map(|e| if let Event::Message { chat, .. } = e { Some(chat.as_str()) } else { None }).collect();
         chats.into_iter().for_each(|chat| emit(Event::Backfilled(chat.into())));
@@ -221,8 +227,8 @@ async fn deliver(client: &Client, chat: String, text: String, id: String) {
     log::info!("sending to {chat}");
     let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return log::error!("send: bad jid {chat} or id {id}") };
     let request = SendRequest::new(&to, wa::Message::text(text.as_str())).with_options(SendOptions::default().with_message_id(message_id));
-    let row = Row { mine: true, text, id: id.clone(), ts: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(), pin: false, state: State::None };
-    store::save(&[Event::Message { chat: chat.clone(), name: String::new(), row }]);
+    let row = Row { mine: true, text, id: id.clone(), ts: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(), pin: false, media: None, state: State::None };
+    store::save(&mut [Event::Message { chat: chat.clone(), name: String::new(), row }]);
     match client.send(request).await {
         Ok(_) => {
             log::info!("sent to {to}");
