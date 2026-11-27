@@ -263,6 +263,7 @@ pub struct Chat {
     ids: HashMap<String, u64>,
     pub name: String,
     pub last: SharedString,
+    ts: u64,
     pub thread: Thread,
 }
 
@@ -286,14 +287,18 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: String, row: Row
     }
     let at = chats.list.iter().position(|c| c.jid == jid).unwrap_or_else(|| {
         let name = jid.split('@').next().unwrap_or_default().to_string();
-        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), thread: new_thread(cx, Source::Stored(VecSource::new())) });
+        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), ts: 0, thread: new_thread(cx, Source::Stored(VecSource::new())) });
         chats.list.len() - 1
     });
     let chat = &mut chats.list[at];
-    if !name.is_empty() && chat.name == chat.jid.split('@').next().unwrap_or_default() {
+    if !name.is_empty() {
         chat.name = name;
     }
-    chat.last = row.text.clone().into();
+    if row.ts >= chat.ts {
+        chat.last = row.text.clone().into();
+    }
+    let ts = row.ts;
+    chat.ts = chat.ts.max(ts);
     let id = row.id.clone();
     let record = chat.thread.update(cx, |state, cx| {
         append(state, row);
@@ -303,9 +308,17 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: String, row: Row
     if let (Some(record), false) = (record, id.is_empty()) {
         chat.ids.insert(id, record);
     }
+    let top = at > 0 && ts > chats.list[0].ts;
+    if top {
+        chats.list[..=at].rotate_right(1);
+        let now = chats.selected.get();
+        chats.selected.set(if now == at { 0 } else if now < at { now + 1 } else { now });
+    }
     let sidebar = *chats.sidebar.get_or_insert_with(|| sidebar::new(cx, chats.selected));
     sidebar.update(cx, |state, cx| {
-        sidebar::sync(state, at, &chat.name, &chat.last);
+        for (k, chat) in chats.list.iter().enumerate().take(at + 1).skip(if top { 0 } else { at }) {
+            sidebar::sync(state, k, &chat.name, &chat.last);
+        }
         cx.notify();
     });
 }
@@ -377,6 +390,6 @@ pub fn sample(chats: &mut Chats, cx: &mut App, count: usize, len: usize) {
             sidebar::sync(state, k, &name, &last);
             cx.notify();
         });
-        chats.list.push(Chat { jid: format!("{k}@sample"), ids: HashMap::new(), name, last: last.into(), thread: new_thread(cx, Source::Sample(source)) });
+        chats.list.push(Chat { jid: format!("{k}@sample"), ids: HashMap::new(), name, last: last.into(), ts: 0, thread: new_thread(cx, Source::Sample(source)) });
     }
 }

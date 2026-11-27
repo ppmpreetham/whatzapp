@@ -10,7 +10,7 @@ pub fn Syncing(percent: u32) {
                 {percent.to_string()}<span class="opacity-60">"%"</span>
             </div>
             <div class="h-6 w-full rounded-xl overflow-hidden" style={utils::style(&[("background-color", "secondary.background")])}>
-                <div class="h-full rounded-xl" style={format!("width:{percent}%;{}", utils::style(&[("background-color", "primary.background")]))} />
+                <div class="h-full rounded-xl transition-[width] duration-700 ease-out" style={format!("width:{percent}%;{}", utils::style(&[("background-color", "primary.background")]))} />
             </div>
         </div>
     }

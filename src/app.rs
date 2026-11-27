@@ -51,6 +51,15 @@ pub fn App(ui: UiSender) {
                             Event::Older { chat, rows } => inbox.update(|c| older(c, cx, &chat, &rows)),
                             Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
                             Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
+                            Event::LoggedOut => {
+                                inbox.set(Chats::new(selected));
+                                selected.set(0);
+                                query.set(String::new());
+                                found.set(None);
+                                sync.set(None);
+                                burn_code.set(None);
+                                session.set(Session::Starting);
+                            }
                             Event::Sync(percent) => sync.set((percent < 100).then(|| percent.max(sync.get().unwrap_or(0)))),
                             event => {
                                 if let (Session::Pairing(code), Event::Connected) = (session.get(), &event) {
