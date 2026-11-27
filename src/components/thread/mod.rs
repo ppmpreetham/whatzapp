@@ -129,7 +129,7 @@ impl ItemPainter for Style {
         if self.selected == Some(rec.id) {
             sink.fill(r, self.pal.sel.opacity(0.25));
         }
-        let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i), FONT)));
+        let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end(), FONT)));
         let (w, h) = (widest + 2.0 * PAD_X, lines.count() as f32 * LINE + 2.0 * PAD_Y);
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE };
         let y = r.y + gap(rec) * 0.5;
