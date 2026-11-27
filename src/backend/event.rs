@@ -2,12 +2,24 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
+#[derive(Clone, Copy, Default, PartialEq, PartialOrd, strum::FromRepr)]
+#[repr(u8)]
+pub enum State {
+    #[default]
+    None,
+    Pending,
+    Sent,
+    Delivered,
+    Read,
+}
+
 pub struct Row {
     pub mine: bool,
     pub text: String,
     pub id: String,
     pub ts: u64,
     pub pin: bool,
+    pub state: State,
 }
 
 pub enum Event {
@@ -17,8 +29,8 @@ pub enum Event {
     Offline,
     Failed(String),
     Message { chat: String, name: String, row: Row },
-    Pending { chat: String, row: Row },
-    Sent { chat: String, id: String },
+    Status { chat: String, id: String, state: State },
+    Name { chat: String, name: String },
     Pin { chat: String, id: String, on: bool },
     Sync(u32),
     Older { chat: String, rows: Vec<Row> },
@@ -47,8 +59,8 @@ fn since_epoch() -> std::time::Duration {
 
 pub fn send(chat: &str, text: &str) {
     let id = format!("3EB0{:018X}", since_epoch().as_nanos());
-    let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false };
-    emit(Event::Pending { chat: chat.into(), row });
+    let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, state: State::Pending };
+    emit(Event::Message { chat: chat.into(), name: String::new(), row });
     queue(Outgoing::Text { chat: chat.into(), text: text.into(), id });
 }
 
