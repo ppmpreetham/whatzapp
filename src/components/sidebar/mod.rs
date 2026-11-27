@@ -7,7 +7,9 @@ use blenderui::vlist::{
 };
 
 use crate::theme;
+pub mod syncing;
 
+// for testing rn, maybe will standardize later.
 const ROW: f32 = 76.0;
 const LINE: f32 = 20.0;
 const INSET: f32 = 8.0;

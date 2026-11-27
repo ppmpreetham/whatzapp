@@ -6,6 +6,7 @@ use crate::backend::event::Event;
 use crate::backend::init;
 use crate::components::thread::{pin, push, sample, Chats};
 use crate::components::burn::Burn;
+use crate::components::sidebar::syncing::Syncing;
 use crate::pages::stepper::Stepper;
 use crate::backend::session::Session;
 use blenderui::motion::use_motion_value;
@@ -91,6 +92,11 @@ pub fn App(ui: UiSender) {
             <div class={format!("size-8 rounded-full flex items-center justify-center cursor-pointer hover:bg-[{}]", theme::color("secondary.active.background"))}>
               <img src="public/icons/search.svg" width="16" height="16" />
             </div>
+          </div>
+          <Syncing />
+          <div class="ml-2 mr-[18px] mb-2 px-3 h-9 flex items-center gap-2 rounded-lg cursor-pointer" style={utils::style(&[("background-color", "secondary.background"), ("color", "muted.foreground")])}>
+            <img src="public/icons/search.svg" width="16" height="16" />
+            <span class="text-sm">"Search"</span>
           </div>
           <div class="flex-1 min-h-0">
             {match sidebar {
