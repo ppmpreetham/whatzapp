@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 use std::time::Instant;
 
 use blenderui::vlist::{
-    theme_palette, ItemPainter, ItemSource, Lines, List, ListState, Measurer, PaintSink, Palette, Record, Rect, Rgba, VecSource, FLAG_HEADER, SCROLLBAR_WIDTH,
+    theme_palette, Align, ItemPainter, ItemSource, Lines, List, ListState, Measurer, PaintSink, Palette, Record, Rect, Rgba, VecSource, FLAG_HEADER, SCROLLBAR_WIDTH,
 };
 
 use crate::backend::event::State;
@@ -174,6 +174,11 @@ impl ItemPainter for Style {
 pub fn select(i: usize, list: &mut List<VecSource, Style>) {
     let id = list.source.id_at(i);
     list.style.toggle(id);
+}
+
+pub fn reveal(list: &mut List<VecSource, Style>, i: usize) {
+    list.style.selected = list.source.id_at(i);
+    list.view.jump_to(i, Align::Center);
 }
 
 #[must_use]

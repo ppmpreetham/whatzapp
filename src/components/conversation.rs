@@ -4,12 +4,13 @@ use crate::backend::event;
 use blenderui::vlist::variable_list;
 
 use crate::components::thread::{copy, select, Chats};
+use crate::search::Find;
 use crate::{theme, utils::{cx, initial}};
 
 const ROUND: &str = "shrink-0 rounded-full flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-95";
 
 #[component]
-pub fn Conversation(name: SharedString, avatar: SharedString, chat: usize, inbox: Signal<Chats>, shift: Signal<bool>) {
+pub fn Conversation(name: SharedString, avatar: SharedString, chat: usize, inbox: Signal<Chats>, shift: Signal<bool>, find: Find) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
 
     let draft = use_signal(String::new());
@@ -35,6 +36,9 @@ pub fn Conversation(name: SharedString, avatar: SharedString, chat: usize, inbox
                     <span class="text-[15px] leading-5 font-medium truncate">{name}</span>
                 </div>
                 <div class="shrink-0 flex gap-1 -mr-1.5">
+                    <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} onClick={move |_, w, _| { find.open.set(!find.open.get()); w.focus_input("find"); }}>
+                        <img src="public/icons/search.svg" width="16" height="16" />
+                    </div>
                     <div class="group relative flex">
                         <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} key="audio">
                             <img src="public/icons/phone.svg" width="16" height="16" />
@@ -44,6 +48,19 @@ pub fn Conversation(name: SharedString, avatar: SharedString, chat: usize, inbox
                 </div>
             </header>
             <div class="h-px shrink-0 bg-[color:var(--wz-border)]" />
+            <div class={if find.open.get() { "shrink-0 px-4 py-2 flex items-center gap-2" } else { "h-0 overflow-hidden" }}>
+                <label class="flex-1 min-w-0 flex items-center h-9 px-3.5 rounded-[18px] bg-[color:var(--wz-surface)] focus-within:bg-[color:var(--wz-chip)]">
+                    <textarea id="find" class="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)]" rows="1" live="true" placeholder="Search in chat" value={find.text()}
+                              onInput={move |e, _, app| find.query(inbox, chat, &e.value.replace('\n', ""), app)} />
+                </label>
+                <span class="shrink-0 text-xs text-[color:var(--wz-muted)]">{find.tally()}</span>
+                <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} onClick={move |_, _, app| find.step(inbox, chat, true, app)}>
+                    <img src="public/icons/up.svg" width="16" height="16" />
+                </div>
+                <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} onClick={move |_, _, app| find.step(inbox, chat, false, app)}>
+                    <img src="public/icons/down.svg" width="16" height="16" />
+                </div>
+            </div>
 
             <div class="flex-1 min-h-0">
                 {match thread {
