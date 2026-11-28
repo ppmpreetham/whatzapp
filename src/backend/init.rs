@@ -14,6 +14,7 @@ pub fn start() -> Option<UnboundedReceiver<Event>> {
     let (events, outbox) = event::channel()?;
     db::migrate();
     messages::replay().for_each(emit);
+    db::index();
     std::thread::spawn(move || supervise(outbox));
     Some(events)
 }

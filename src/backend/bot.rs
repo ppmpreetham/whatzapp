@@ -288,7 +288,7 @@ async fn deliver(client: &Client, chat: String, text: String, id: String) {
 }
 
 async fn older(client: &Arc<Client>, chat: String, loaded: usize) {
-    let rows = messages::before(&chat, loaded);
+    let rows = messages::before(&chat, loaded, messages::PAGE as usize);
     if rows.is_empty() {
         let first = messages::oldest(&chat).filter(|(_, _, ts)| ASKED.lock().is_ok_and(|mut asked| asked.insert(format!("{chat}:{ts}"))));
         if let (Some((id, mine, ts)), Ok(jid)) = (first, chat.parse::<Jid>()) {

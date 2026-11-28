@@ -83,7 +83,26 @@ pub fn contacts_done() {
     let _ = chats().and_then(|db| db.execute_batch("PRAGMA user_version = 2"));
 }
 
+const FTS: &str = "BEGIN;
+CREATE VIRTUAL TABLE fts USING fts5(text, content='', tokenize='unicode61 remove_diacritics 2');
+CREATE TRIGGER messages_fts AFTER INSERT ON messages BEGIN INSERT INTO fts(rowid, text) VALUES (new.chat * 4294967296 + new.seq, new.text); END;
+INSERT INTO fts(rowid, text) SELECT chat * 4294967296 + seq, text FROM messages;
+COMMIT;";
+
 static READY: AtomicBool = AtomicBool::new(false);
+
+pub fn index() {
+    std::thread::spawn(build);
+}
+
+pub fn build() {
+    let _ = chats().map(|db| {
+        let missing = db.query_row("SELECT count(*) FROM sqlite_master WHERE name = 'fts'", [], |r| r.get::<_, i64>(0)).is_ok_and(|n| n == 0);
+        if missing && db.execute_batch(FTS).is_err() {
+            let _ = db.execute_batch("ROLLBACK");
+        }
+    });
+}
 
 pub fn chats() -> rusqlite::Result<Connection> {
     let db = Connection::open(root().join(CHATS))?;
