@@ -6,10 +6,18 @@ use whatsapp_rust::{ProfilePictureRequest, ProfilePictureTarget, ProfilePictureT
 use super::event::{emit, Event};
 use crate::storage::avatars;
 
+static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+const PACE: std::time::Duration = std::time::Duration::from_millis(250);
+
 pub async fn fetch(client: &Client, chat: String) {
+    let _turn = TURN.lock().await;
     let known = avatars::find(&chat);
     let path = match known {
-        None if !avatars::missed(&chat) => download(client, &chat).await,
+        None if !avatars::missed(&chat) => {
+            let found = download(client, &chat).await;
+            tokio::time::sleep(PACE).await;
+            found
+        }
         known => known,
     };
     if let Some(path) = path {

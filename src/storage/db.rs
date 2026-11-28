@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use rusqlite::Connection;
 use whatsapp_rust::prelude::*;
 
@@ -13,7 +15,7 @@ PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
 CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, jid TEXT UNIQUE NOT NULL, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS messages(chat INTEGER NOT NULL, seq INTEGER NOT NULL, mine INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(chat, seq)) WITHOUT ROWID;";
-const UPGRADE: [&str; 18] = [
+const UPGRADE: [&str; 21] = [
     "ALTER TABLE messages ADD COLUMN id TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE messages ADD COLUMN pin INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE messages ADD COLUMN ts INTEGER NOT NULL DEFAULT 0",
@@ -31,6 +33,9 @@ const UPGRADE: [&str; 18] = [
     "ALTER TABLE messages ADD COLUMN hash TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE messages ADD COLUMN desc BLOB NOT NULL DEFAULT X''",
     "CREATE TABLE IF NOT EXISTS thumbs(hash TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID",
+    "ALTER TABLE chats ADD COLUMN unread INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
     "CREATE TABLE IF NOT EXISTS pending_sync(chat TEXT NOT NULL, sender TEXT NOT NULL, id TEXT NOT NULL, notification BLOB NOT NULL, PRIMARY KEY(chat, sender, id)) WITHOUT ROWID",
 ];
 const MERGE: &str = "BEGIN;
@@ -59,6 +64,7 @@ pub fn migrate() {
 }
 
 pub fn forget() {
+    READY.store(false, Ordering::SeqCst);
     for (_, file) in FILES {
         for suffix in SUFFIXES {
             let _ = std::fs::remove_file(root().join(format!("{file}{suffix}")));
@@ -70,19 +76,25 @@ pub fn forget() {
 }
 
 pub fn contacts_due() -> bool {
-    chats().and_then(|db| db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))).is_ok_and(|v| v == 0)
+    chats().and_then(|db| db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))).is_ok_and(|v| v < 2)
 }
 
 pub fn contacts_done() {
-    let _ = chats().and_then(|db| db.execute_batch("PRAGMA user_version = 1"));
+    let _ = chats().and_then(|db| db.execute_batch("PRAGMA user_version = 2"));
 }
+
+static READY: AtomicBool = AtomicBool::new(false);
 
 pub fn chats() -> rusqlite::Result<Connection> {
     let db = Connection::open(root().join(CHATS))?;
-    db.execute_batch(SCHEMA)?;
-    UPGRADE.iter().for_each(|alter| {
-        let _ = db.execute(alter, []);
-    });
+    if READY.swap(true, Ordering::SeqCst) {
+        db.execute_batch("PRAGMA synchronous=NORMAL")?;
+    } else {
+        db.execute_batch(SCHEMA)?;
+        UPGRADE.iter().for_each(|alter| {
+            let _ = db.execute(alter, []);
+        });
+    }
     Ok(db)
 }
 

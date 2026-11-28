@@ -33,11 +33,13 @@ pub enum Event {
     Failed(String),
     Message { chat: String, name: String, row: Row },
     Status { chat: String, id: String, state: State },
-    Name { chat: String, name: String },
+    Name { chat: String, name: String, saved: bool },
     Avatar { chat: String, path: String },
+    Chat { chat: String, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool> },
+    Unread(String),
     Pin { chat: String, id: String, on: bool },
     Sync(u32),
-    Older { chat: String, rows: Vec<Row> },
+    Older { chat: String, rows: Vec<Row>, loaded: usize },
     Backfilled(String),
 }
 
@@ -71,6 +73,12 @@ pub fn send(chat: &str, text: &str) {
 
 pub fn older(chat: &str, loaded: usize) {
     queue(Outgoing::Older { chat: chat.into(), loaded });
+}
+
+pub fn read(chat: &str) {
+    let mut event = Event::Chat { chat: chat.into(), unread: Some(0), archived: None, pinned: None };
+    crate::storage::messages::save(std::slice::from_mut(&mut event));
+    emit(event);
 }
 
 pub fn avatars(chats: Vec<String>) {

@@ -5,6 +5,7 @@ use crate::backend::event::{Event, Row, State};
 
 const RECENT: u32 = 100;
 pub const PAGE: u32 = 50;
+const OPEN: usize = 30;
 
 const CHAT: &str = "INSERT INTO chats(jid, name, rank) VALUES(?1, ?2, ?3)
     ON CONFLICT(jid) DO UPDATE SET name = CASE WHEN excluded.name <> '' AND excluded.rank >= rank THEN excluded.name ELSE name END, rank = CASE WHEN excluded.name <> '' AND excluded.rank >= rank THEN excluded.rank ELSE rank END RETURNING id, name";
@@ -15,6 +16,7 @@ const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, 
 const PIN: &str = "UPDATE messages SET pin = ?3 WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const STATE: &str = "UPDATE messages SET state = MAX(state, ?3) WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const ROWS: &str = "SELECT mine, text, id, ts, pin, state FROM (SELECT seq, mine, text, id, ts, pin, state FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
+const CHAT_FLAGS: &str = "UPDATE chats SET unread = COALESCE(?2, unread), archived = COALESCE(?3, archived), pinned = COALESCE(?4, pinned) WHERE jid = ?1";
 const OLDEST: &str = "SELECT id, mine, ts FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id <> '' AND ts > 0 ORDER BY ts, seq LIMIT 1";
 
 fn write(events: &mut [Event]) -> rusqlite::Result<()> {
@@ -33,8 +35,15 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                     tx.execute(THUMB, params![m.hash, m.thumb])?;
                 }
             }
-            Event::Name { chat, name } => {
-                tx.query_row(CHAT, params![&*chat, &*name, SAVED], |r| r.get::<_, i64>(0))?;
+            Event::Name { chat, name, saved } => {
+                let rank = if *saved { SAVED } else { PUSH };
+                *name = tx.query_row(CHAT, params![&*chat, &*name, rank], |r| r.get(1))?;
+            }
+            Event::Chat { chat, unread, archived, pinned } => {
+                tx.execute(CHAT_FLAGS, params![&*chat, *unread, *archived, *pinned])?;
+            }
+            Event::Unread(chat) => {
+                tx.execute("UPDATE chats SET unread = unread + 1 WHERE jid = ?1", [&*chat])?;
             }
             Event::Pin { chat, id, on } => {
                 tx.execute(PIN, params![&*chat, &*id, *on])?;
@@ -63,11 +72,14 @@ fn rows(db: &Connection, chat: i64, limit: u32, skip: usize) -> rusqlite::Result
 fn read() -> rusqlite::Result<Vec<Event>> {
     let db = chats()?;
     merge(&db);
-    let all = db.prepare("SELECT id, jid, name FROM chats ORDER BY (SELECT MAX(ts) FROM messages WHERE chat = chats.id) DESC")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<Vec<(i64, String, String)>>>()?;
+    let all = db.prepare("SELECT id, jid, name, unread, archived, pinned FROM chats WHERE jid NOT LIKE '%@broadcast' AND jid NOT LIKE '%@newsletter' ORDER BY pinned DESC, (SELECT MAX(ts) FROM messages WHERE chat = chats.id) DESC")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<Vec<(i64, String, String, u32, bool, bool)>>>()?;
     let mut events = Vec::new();
-    for (id, jid, name) in all {
-        for row in rows(&db, id, RECENT, 0)? {
+    for (rank, (id, jid, name, unread, archived, pinned)) in all.into_iter().enumerate() {
+        for row in rows(&db, id, if rank < OPEN { RECENT } else { 1 }, 0)? {
             events.push(Event::Message { chat: jid.clone(), name: name.clone(), row });
+        }
+        if unread > 0 || archived || pinned {
+            events.push(Event::Chat { chat: jid, unread: Some(unread), archived: Some(archived), pinned: Some(pinned) });
         }
     }
     Ok(events)
@@ -136,9 +148,14 @@ mod tests {
         assert_eq!(older[49].text, "m50");
         assert!(before("a@s", 151).is_empty());
 
-        let mut ranked = [Event::Name { chat: "a@s".into(), name: "Ally".into() }, message("a@s", "Alice", "again".into())];
+        let mut ranked = [Event::Name { chat: "a@s".into(), name: "Ally".into(), saved: true }, message("a@s", "Alice", "again".into())];
         save(&mut ranked);
         assert!(matches!(&ranked[1], Event::Message { name, .. } if name == "Ally"));
+
+        save(&mut [Event::Unread("b@s".into()), Event::Unread("b@s".into()), Event::Chat { chat: "a@s".into(), unread: None, archived: Some(true), pinned: Some(true) }]);
+        let flags: Vec<_> = replay().filter_map(|e| if let Event::Chat { chat, unread, archived, .. } = e { Some((chat, unread, archived)) } else { None }).collect();
+        assert!(flags.contains(&("b@s".into(), Some(2), Some(false))));
+        assert!(flags.contains(&("a@s".into(), Some(0), Some(true))));
 
         let media = Media { kind: IMAGE, w: 640, h: 480, size: 9, mime: "image/jpeg".into(), hash: "ab12".into(), desc: vec![1, 2], thumb: vec![7, 7] };
         let row = Row { mine: false, id: "img".into(), text: "Photo".into(), ts: 5, pin: false, media: Some(media), state: State::None };

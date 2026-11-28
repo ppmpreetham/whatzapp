@@ -23,6 +23,7 @@ pub enum Exit {
     Failed(String),
 }
 
+static ASKED: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
 static LOGGED_OUT: AtomicBool = AtomicBool::new(false);
 static CHUNKS: AtomicU32 = AtomicU32::new(0);
 const ON_DEMAND: i32 = 6;
@@ -46,10 +47,11 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
             });
         })
         .on_logged_out(|_| async { LOGGED_OUT.store(true, Ordering::SeqCst) })
-        .on_event_for(&[EventKind::HistorySync, EventKind::Receipt, EventKind::ContactUpdate], |event, client| async move {
+        .on_event_for(&[EventKind::HistorySync, EventKind::Receipt, EventKind::ContactUpdate, EventKind::ArchiveUpdate, EventKind::MarkChatAsReadUpdate, EventKind::PinUpdate], |event, client| async move {
             history(&event, &client).await;
             receipt(&event, &client).await;
             contact(&event, &client).await;
+            marks(&event, &client).await;
         })
         .on_message(|ctx| async move { live(&ctx).await })
         .build()
@@ -91,6 +93,10 @@ fn pin(message: &wa::Message, chat: &str) -> Option<Event> {
     Some(Event::Pin { chat: chat.into(), id, on })
 }
 
+fn junk(chat: &str) -> bool {
+    chat.ends_with("@broadcast") || chat.ends_with("@newsletter")
+}
+
 async fn canon(client: &Client, chat: &str) -> String {
     let mapped = match chat.parse::<Jid>() {
         Ok(jid) => client.get_lid_pn_entry(&jid).await.ok().flatten().filter(|_| jid.server.is_lid_family()),
@@ -102,6 +108,9 @@ async fn canon(client: &Client, chat: &str) -> String {
 async fn live(ctx: &MessageContext) {
     let source = &ctx.info.source;
     let chat = canon(&ctx.client, &source.chat.to_string()).await;
+    if junk(&chat) {
+        return;
+    }
     let name = if source.is_from_me || source.is_group { "" } else { &ctx.info.push_name };
     let message = |(text, media): (String, Option<Media>)| {
         let row = Row { mine: source.is_from_me, text, id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false, media, state: if source.is_from_me { State::Sent } else { State::None } };
@@ -109,8 +118,14 @@ async fn live(ctx: &MessageContext) {
     };
     log::info!("live {} from {chat} offline={} text={}", ctx.info.id, ctx.info.is_offline, ctx.message.text_content().is_some());
     if let Some(mut event) = content(&ctx.message).map(message).or_else(|| pin(&ctx.message, &chat)) {
+        let unread = !source.is_from_me && matches!(event, Event::Message { .. });
         messages::save(std::slice::from_mut(&mut event));
         emit(event);
+        if unread {
+            let mut event = Event::Unread(chat);
+            messages::save(std::slice::from_mut(&mut event));
+            emit(event);
+        }
     }
 }
 
@@ -122,7 +137,7 @@ fn status(chat: &str, id: &str, state: State) {
 
 async fn names(client: &Client) {
     if db::contacts_due() {
-        match client.resync_app_state([WAPatchName::CriticalUnblockLow], AppStateResyncMode::Snapshot).await {
+        match client.resync_app_state([WAPatchName::CriticalUnblockLow, WAPatchName::RegularLow], AppStateResyncMode::Snapshot).await {
             Ok(report) if report.all_synced() => db::contacts_done(),
             other => log::warn!("contacts resync: {other:?}"),
         }
@@ -133,10 +148,31 @@ async fn contact(event: &Wa, client: &Client) {
     let Wa::ContactUpdate(c) = event else { return };
     let name = c.action.full_name.as_deref().or(c.action.first_name.as_deref()).unwrap_or_default().trim();
     if !name.is_empty() {
-        let mut event = Event::Name { chat: canon(client, &c.jid.to_string()).await, name: name.into() };
+        let explicit = c.action.pn_jid.clone().filter(|pn| pn.ends_with("@s.whatsapp.net"));
+        let chat = match explicit {
+            Some(pn) => pn,
+            None => canon(client, &c.jid.to_string()).await,
+        };
+        log::debug!("contact {} pn={:?} lid={:?} name={name} -> {chat}", c.jid, c.action.pn_jid, c.action.lid_jid);
+        if chat.ends_with("@lid") {
+            log::warn!("contact {name} left under {chat}");
+        }
+        let mut event = Event::Name { chat, name: name.into(), saved: true };
         messages::save(std::slice::from_mut(&mut event));
         emit(event);
     }
+}
+
+async fn marks(event: &Wa, client: &Client) {
+    let (jid, unread, archived, pinned) = match event {
+        Wa::ArchiveUpdate(u) => (&u.jid, None, Some(u.action.archived.unwrap_or(true)), None),
+        Wa::MarkChatAsReadUpdate(u) => (&u.jid, Some(u32::from(!u.action.read.unwrap_or(true))), None, None),
+        Wa::PinUpdate(u) => (&u.jid, None, None, Some(u.action.pinned.unwrap_or(false))),
+        _ => return,
+    };
+    let mut event = Event::Chat { chat: canon(client, &jid.to_string()).await, unread, archived, pinned };
+    messages::save(std::slice::from_mut(&mut event));
+    emit(event);
 }
 
 async fn receipt(event: &Wa, client: &Client) {
@@ -166,6 +202,7 @@ async fn history(event: &Wa, client: &Client) {
         .get()
         .into_iter()
         .flat_map(|h| &h.conversations)
+        .filter(|chat| !junk(&chat.id))
         .flat_map(|chat| {
             let name = chat.name.as_deref().or(chat.display_name.as_deref()).filter(|n| !n.contains('∙')).unwrap_or_default();
             let mut found: Vec<(u64, Event)> = chat
@@ -180,7 +217,8 @@ async fn history(event: &Wa, client: &Client) {
                         Some((text, media)) => {
                             let mine = key.and_then(|k| k.from_me).unwrap_or(false);
                             let row = Row { mine, text, id: key.and_then(|k| k.id.clone()).unwrap_or_default(), ts, pin: false, media, state: delivered(mine, info.status.map(|s| s as i32)) };
-                            Event::Message { chat: chat.id.clone(), name: name.into(), row }
+                            let who = if mine || !name.is_empty() || chat.id.ends_with("@g.us") { name } else { info.push_name.as_deref().unwrap_or_default() };
+                            Event::Message { chat: chat.id.clone(), name: who.into(), row }
                         }
                         None => pin(message, &chat.id)?,
                     };
@@ -188,11 +226,15 @@ async fn history(event: &Wa, client: &Client) {
                 })
                 .collect();
             found.sort_by_key(|(at, _)| *at);
-            found.into_iter().map(|(_, event)| event)
+            let unread = chat.unread_count.unwrap_or(0).max(u32::from(chat.marked_as_unread.unwrap_or(false)));
+            let flags = (sync.sync_type() != ON_DEMAND).then(|| Event::Chat { chat: chat.id.clone(), unread: (unread > 0).then_some(unread), archived: chat.archived.filter(|&a| a), pinned: (chat.pinned.unwrap_or(0) > 0).then_some(true) });
+            found.into_iter().map(|(_, event)| event).chain(flags)
         })
         .collect();
+    let pushnames = sync.get().into_iter().flat_map(|h| &h.pushnames).filter_map(|p| Some(Event::Name { chat: p.id.clone()?, name: p.pushname.clone()?, saved: false }));
+    events.extend(pushnames);
     for event in &mut events {
-        if let Event::Message { chat, .. } | Event::Pin { chat, .. } = event {
+        if let Event::Message { chat, .. } | Event::Pin { chat, .. } | Event::Name { chat, .. } | Event::Chat { chat, .. } = event {
             *chat = canon(client, chat).await;
         }
     }
@@ -247,11 +289,12 @@ async fn deliver(client: &Client, chat: String, text: String, id: String) {
 async fn older(client: &Arc<Client>, chat: String, loaded: usize) {
     let rows = messages::before(&chat, loaded);
     if rows.is_empty() {
-        if let (Some((id, mine, ts)), Ok(jid)) = (messages::oldest(&chat), chat.parse::<Jid>()) {
+        let first = messages::oldest(&chat).filter(|(_, _, ts)| ASKED.lock().is_ok_and(|mut asked| asked.insert(format!("{chat}:{ts}"))));
+        if let (Some((id, mine, ts)), Ok(jid)) = (first, chat.parse::<Jid>()) {
             client.fetch_message_history(&jid, &id, mine, ts as i64, messages::PAGE as i32).await.ok();
         }
     } else {
-        emit(Event::Older { chat, rows });
+        emit(Event::Older { chat, rows, loaded });
     }
 }
 
