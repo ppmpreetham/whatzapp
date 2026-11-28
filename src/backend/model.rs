@@ -1,3 +1,4 @@
+use super::link::Link;
 use super::media::Media;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, strum::FromRepr)]
@@ -19,6 +20,7 @@ pub struct Row {
     pub ts: u64,
     pub pin: bool,
     pub media: Option<Media>,
+    pub link: Option<Link>,
     pub reactions: Vec<(String, u32)>,
     pub state: State,
 }

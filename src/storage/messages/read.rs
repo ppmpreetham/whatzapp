@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use rusqlite::{params, Connection};
 
 use crate::backend::event::Event;
+use crate::backend::link::Link;
 use crate::backend::media::Media;
 use crate::backend::model::{Row, State};
 use crate::storage::db::{chats, merge};
@@ -13,6 +14,7 @@ const OPEN: usize = 30;
 const ROWS: &str = "SELECT mine, text, id, ts, pin, state, kind, w, h, hash, cached FROM (SELECT seq, mine, text, id, ts, pin, state, kind, w, h, hash, EXISTS(SELECT 1 FROM thumbs WHERE thumbs.hash = messages.hash) AS cached FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
 const TALLY: &str = "SELECT emoji, COUNT(*) FROM reactions WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2 GROUP BY emoji ORDER BY COUNT(*) DESC, emoji";
 const TALLIES: &str = "SELECT id, emoji, COUNT(*) FROM reactions WHERE chat = ?1 GROUP BY id, emoji ORDER BY COUNT(*) DESC, emoji";
+const LINKS: &str = "SELECT id, url, title, descr, hash FROM links WHERE chat = ?1";
 const OLDEST: &str = "SELECT id, mine, ts FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id <> '' AND ts > 0 ORDER BY ts, seq LIMIT 1";
 
 fn rows(db: &Connection, chat: i64, limit: u32, skip: usize) -> rusqlite::Result<Vec<Row>> {
@@ -29,6 +31,12 @@ fn rows(db: &Connection, chat: i64, limit: u32, skip: usize) -> rusqlite::Result
         tallies.entry(id).or_default().push((emoji, count));
     }
     rows.iter_mut().for_each(|row| row.reactions = tallies.remove(&row.id).unwrap_or_default());
+    let mut links: HashMap<String, Link> = HashMap::new();
+    for found in db.prepare(LINKS)?.query_map([chat], |r| Ok((r.get::<_, String>(0)?, Link { url: r.get(1)?, title: r.get(2)?, desc: r.get(3)?, hash: r.get(4)?, thumb: Vec::new() })))? {
+        let (id, link) = found?;
+        links.insert(id, link);
+    }
+    rows.iter_mut().for_each(|row| row.link = links.remove(&row.id));
     Ok(rows)
 }
 

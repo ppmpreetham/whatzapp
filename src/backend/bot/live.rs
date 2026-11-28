@@ -4,6 +4,7 @@ use super::identity::{canon, junk};
 use super::publish;
 use super::react::{apply, reaction};
 use crate::backend::event::Event;
+use crate::backend::link::preview;
 use crate::backend::media::{content, Media};
 use crate::backend::model::{Row, State};
 
@@ -22,7 +23,7 @@ pub async fn incoming(ctx: &MessageContext) {
     }
     let name = if source.is_from_me || source.is_group { "" } else { &ctx.info.push_name };
     let message = |(text, media): (String, Option<Media>)| {
-        let row = Row { mine: source.is_from_me, text, id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false, media, state: if source.is_from_me { State::Sent } else { State::None }, ..Row::default() };
+        let row = Row { mine: source.is_from_me, text, id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false, media, link: preview(&ctx.message), state: if source.is_from_me { State::Sent } else { State::None }, ..Row::default() };
         Event::Message { chat: chat.as_str().into(), name: name.into(), row }
     };
     log::info!("live {} from {chat} offline={} text={}", ctx.info.id, ctx.info.is_offline, ctx.message.text_content().is_some());

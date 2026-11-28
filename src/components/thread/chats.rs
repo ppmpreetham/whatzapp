@@ -4,7 +4,7 @@ use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, VecSource};
 
 use super::image::arrived;
-use super::rows::{append, mark, new_thread, prepend, tallied, Thread};
+use super::rows::{append, mark, new_thread, prepend, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::model::{Row, State};
 use crate::components::sidebar::{self, Sidebar};
@@ -193,4 +193,13 @@ pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row], loaded: u
 #[must_use]
 pub fn loaded(chats: &Chats, cx: &App, jid: &str) -> usize {
     chats.list.iter().find(|c| c.jid == jid).map_or(0, |c| c.thread.read(cx).source.len())
+}
+
+pub fn restyle(chats: &mut Chats, cx: &mut App) {
+    for chat in &chats.list {
+        chat.thread.update(cx, |state, cx| {
+            restyled(state);
+            cx.notify();
+        });
+    }
 }

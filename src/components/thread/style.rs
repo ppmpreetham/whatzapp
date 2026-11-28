@@ -10,6 +10,7 @@ use blenderui::vlist::{
 
 use super::clock::hhmm;
 use super::dock::BUTTON;
+use super::embed::{Embed, CARD};
 use super::format;
 use super::image::{Picture, INSET, UNDER};
 use crate::backend::model::State;
@@ -90,6 +91,7 @@ pub struct Style {
     muted: Rgba,
     read: Rgba,
     pub(super) pictures: HashMap<u64, Picture>,
+    pub(super) embeds: HashMap<u64, Embed>,
     pub(super) reactions: HashMap<u64, Vec<(String, u32)>>,
     pub(super) keys: HashMap<u64, String>,
     pub(super) hovered: Option<u64>,
@@ -111,6 +113,7 @@ impl Style {
             muted: theme::rgba("muted.foreground"),
             read: theme::rgba("base.blue"),
             pictures: HashMap::new(),
+            embeds: HashMap::new(),
             reactions: HashMap::new(),
             keys: HashMap::new(),
             hovered: None,
@@ -168,7 +171,7 @@ impl Style {
     }
 
     fn above(&self, rec: &Record<'_>) -> f32 {
-        self.pictures.get(&rec.id).map_or(0.0, |p| p.h + INSET - PAD_Y + UNDER)
+        self.pictures.get(&rec.id).map(|p| p.h).or_else(|| self.embeds.get(&rec.id).map(Embed::height)).map_or(0.0, |h| h + INSET - PAD_Y + UNDER)
     }
 
     const fn selected(&self) -> Option<u64> {
@@ -217,7 +220,7 @@ impl ItemPainter for Style {
         };
         let stamp_w = if stamp.is_empty() { 0.0 } else { sink.text_width(stamp, SMALL) };
         let room = if stamp.is_empty() { 0.0 } else { stamp_w + STAMP_GAP } + if ticked { TICKS } else { 0.0 };
-        let (w, h) = ((widest + 2.0 * PAD_X + room).max(picture.map_or(0.0, |p| p.w + 2.0 * INSET)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above);
+        let (w, h) = ((widest + 2.0 * PAD_X + room).max(picture.map_or(0.0, |p| p.w + 2.0 * INSET)).max(self.embeds.get(&rec.id).map_or(0.0, |_| CARD + 2.0 * INSET)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above);
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE };
         let y = r.y + gap(rec) * 0.5;
 
@@ -246,6 +249,10 @@ impl ItemPainter for Style {
                 self.pull(sink, at, p.loading);
             }
             self.shown.borrow_mut().insert(rec.id, at);
+        } else if let Some(e) = self.embeds.get(&rec.id) {
+            let at = Rect::new(bx + INSET * scale, by + INSET * scale, bw - 2.0 * INSET * scale, e.height() * scale);
+            e.draw(sink, at, scale, ink, self.muted);
+            sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
         }
         let marked = format::spans(rec.text);
         for i in 0..lines.count() {

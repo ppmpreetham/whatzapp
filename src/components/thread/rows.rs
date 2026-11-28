@@ -1,6 +1,7 @@
 use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, List, ListState, ListView, Message, Options, VecSource, FLAG_HEADER};
 
+use super::embed::embed;
 use super::image::picture;
 use super::style::{now_ms, Data, Style, BASE, BORN_AT, LAST_AT, PIN_AT, STATE_AT, TAIL_AT, TS_AT};
 use crate::backend::model::Row;
@@ -47,6 +48,7 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     let bytes = text.len() as u64;
     let id = v.get(n.wrapping_sub(1)).map_or(BASE, |m| m.id + 1);
     style.pictures.extend(picture(row.media.as_ref(), &row.id).map(|p| (id, p)));
+    style.embeds.extend(embed(row.link.as_ref()).map(|e| (id, e)));
     style.reactions.insert(id, row.reactions);
     style.keys.insert(id, row.id);
     v.push(Message { id, sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
@@ -73,6 +75,7 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> Option
     style.keys.extend(rows.iter().enumerate().map(|(i, row)| (base + i as u64, row.id.clone())));
     style.reactions.extend(rows.iter().enumerate().map(|(i, row)| (base + i as u64, row.reactions.clone())));
     style.pictures.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, picture(row.media.as_ref(), &row.id)?))));
+    style.embeds.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, embed(row.link.as_ref())?))));
     let bytes = messages.iter().map(|m| m.text.len() as u64).sum();
     v.prepend(messages);
     let _ = view.prepended(rows.len(), bytes);
@@ -85,6 +88,16 @@ pub(super) fn tallied(list: &mut List<VecSource, Style>, record: u64, counts: Ve
         style.reactions.insert(record, counts);
         let bytes = source.get(i).map_or(0, |m| m.text.len() as u64);
         view.edited(i, bytes, bytes);
+    }
+}
+
+pub(super) fn restyled(list: &mut List<VecSource, Style>) {
+    let List { source, view, style, .. } = list;
+    for &record in style.embeds.keys() {
+        if let Some(i) = source.index_of(record) {
+            let bytes = source.get(i).map_or(0, |m| m.text.len() as u64);
+            view.edited(i, bytes, bytes);
+        }
     }
 }
 

@@ -20,11 +20,22 @@ pub fn save(hash: &str, bytes: &[u8]) -> Option<String> {
     Some(path.to_string_lossy().into_owned())
 }
 
+fn stored(hash: &str) -> Option<Vec<u8>> {
+    chats().ok()?.query_row("SELECT bytes FROM thumbs WHERE hash = ?1", [hash], |r| r.get(0)).ok()
+}
+
 pub fn thumb(hash: &str) -> Option<String> {
     let path = file(format!("{hash}.blur.jpg"));
     if !path.exists() {
-        let bytes: Vec<u8> = chats().ok()?.query_row("SELECT bytes FROM thumbs WHERE hash = ?1", [hash], |r| r.get(0)).ok()?;
-        std::fs::write(&path, soften(&bytes)?).ok()?;
+        std::fs::write(&path, soften(&stored(hash)?)?).ok()?;
+    }
+    Some(path.to_string_lossy().into_owned())
+}
+
+pub fn plain(hash: &str) -> Option<String> {
+    let path = file(format!("{hash}.jpg"));
+    if !path.exists() {
+        std::fs::write(&path, stored(hash)?).ok()?;
     }
     Some(path.to_string_lossy().into_owned())
 }

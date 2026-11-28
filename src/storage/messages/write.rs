@@ -9,6 +9,7 @@ const PUSH: u8 = 1;
 const SAVED: u8 = 2;
 const THUMB: &str = "INSERT OR IGNORE INTO thumbs(hash, bytes) VALUES(?1, ?2)";
 const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, w, h, size, mime, hash, desc) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 FROM messages WHERE chat = ?1 HAVING ?4 = '' OR NOT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND id = ?4)";
+const LINK: &str = "INSERT OR REPLACE INTO links(chat, id, url, title, descr, hash) VALUES(?1, ?2, ?3, ?4, ?5, ?6)";
 const PIN: &str = "UPDATE messages SET pin = ?3 WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const STATE: &str = "UPDATE messages SET state = MAX(state, ?3) WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const REACT: &str = "INSERT OR REPLACE INTO reactions(chat, id, by, emoji) SELECT id, ?2, ?3, ?4 FROM chats WHERE jid = ?1";
@@ -29,6 +30,12 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                 tx.execute(APPEND, at)?;
                 if let Some(m) = m.filter(|m| !m.hash.is_empty() && !m.thumb.is_empty()) {
                     tx.execute(THUMB, params![m.hash, m.thumb])?;
+                }
+                if let Some(l) = &row.link {
+                    tx.execute(LINK, params![id, row.id, l.url, l.title, l.desc, l.hash])?;
+                    if !l.thumb.is_empty() {
+                        tx.execute(THUMB, params![l.hash, l.thumb])?;
+                    }
                 }
             }
             Event::Name { chat, name, saved } => {
