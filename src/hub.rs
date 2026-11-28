@@ -8,6 +8,7 @@ use crate::components::conversation::Find;
 use crate::components::sidebar::{filter, Sidebar, Tab};
 use crate::components::thread::Chats;
 use crate::fonts::{self, Phase};
+use crate::prefs;
 
 #[derive(Clone, Copy)]
 pub struct Hub {
@@ -24,6 +25,7 @@ pub struct Hub {
     pub shift: Signal<bool>,
     pub burst: MotionValue,
     pub settings: Signal<bool>,
+    pub marks: Signal<bool>,
     pub fonts: Signal<HashMap<String, Phase>>,
 }
 
@@ -44,6 +46,7 @@ impl Hub {
             shift: use_signal(false),
             burst: use_motion_value(0.0),
             settings: use_signal(false),
+            marks: use_signal(prefs::marks()),
             fonts: use_signal(fonts::phases()),
         }
     }

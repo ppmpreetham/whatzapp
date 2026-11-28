@@ -9,6 +9,7 @@ pub mod pages;
 
 mod fonts;
 mod hub;
+mod prefs;
 mod theme;
 mod backend;
 mod storage;

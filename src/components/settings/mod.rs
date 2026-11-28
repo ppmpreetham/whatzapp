@@ -1,4 +1,5 @@
 mod fonts;
+mod general;
 mod modal;
 mod row;
 

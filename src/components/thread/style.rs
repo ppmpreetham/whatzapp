@@ -10,6 +10,7 @@ use blenderui::vlist::{
 
 use super::clock::hhmm;
 use super::dock::BUTTON;
+use super::format;
 use super::image::{Picture, INSET, UNDER};
 use crate::backend::model::State;
 use crate::theme;
@@ -246,8 +247,9 @@ impl ItemPainter for Style {
             }
             self.shown.borrow_mut().insert(rec.id, at);
         }
+        let marked = format::spans(rec.text);
         for i in 0..lines.count() {
-            sink.text(bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, lines.line(rec.text, i), FONT * scale, ink);
+            format::draw(sink, &marked, rec.text, lines.line(rec.text, i), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, ink, self.read, self.muted);
         }
         let last = by + (PAD_Y + above + LINE * (lines.count() as f32 - 0.5)) * scale;
         let end = bx + bw - PAD_X * scale;

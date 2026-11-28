@@ -1,6 +1,7 @@
 mod chats;
 mod clock;
 mod dock;
+mod format;
 mod image;
 mod rows;
 mod style;
