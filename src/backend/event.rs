@@ -14,6 +14,7 @@ pub enum Event {
     Status { chat: String, id: String, state: State },
     Name { chat: String, name: String, saved: bool },
     Avatar { chat: String, path: String },
+    Me(String),
     Chat { chat: String, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool> },
     Unread(String),
     Pin { chat: String, id: String, on: bool },

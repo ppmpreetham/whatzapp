@@ -30,6 +30,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Status { chat, id, state } => inbox.update(|c| status(c, cx, &chat, &id, state)),
         Event::Chat { chat, unread, archived, pinned } => inbox.update(|c| flags(c, cx, &chat, unread, archived, pinned)),
         Event::Unread(chat) => unread(hub, &chat),
+        Event::Me(path) => hub.me.set(path),
         Event::Avatar { chat, path } => inbox.update(|c| avatar(c, cx, &chat, path)),
         Event::Name { chat, name, .. } => inbox.update(|c| rename(c, cx, &chat, &name)),
         Event::Older { chat, rows, loaded } => inbox.update(|c| older(c, cx, &chat, &rows, loaded)),

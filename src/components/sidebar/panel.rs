@@ -5,7 +5,8 @@ use super::feed::Feed;
 use super::field::Field;
 use super::syncing::Syncing;
 use crate::hub::Hub;
-use crate::{theme, utils};
+use crate::storage::avatars;
+use crate::utils;
 
 #[component]
 pub fn Panel(hub: Hub) {
@@ -13,8 +14,8 @@ pub fn Panel(hub: Hub) {
         <div class="w-96 shrink-0 flex flex-col overflow-hidden border-r" style={utils::style(&[("border-color", "border")])}>
             <div class="flex items-center justify-between px-4 py-3">
                 <span class="text-lg font-semibold">"Chats"</span>
-                <div class={format!("size-8 rounded-full flex items-center justify-center cursor-pointer hover:bg-[{}]", theme::color("secondary.active.background"))}>
-                    <img src="public/icons/search.svg" width="16" height="16" />
+                <div class="shrink-0 size-9 rounded-[18px] overflow-hidden" style={utils::style(&[("background-color", "secondary.background")])}>
+                    {if hub.me.get().is_empty() { rsx! { <div /> } } else { rsx! { <img src={avatars::round(&hub.me.get())} class="size-full" /> } }}
                 </div>
             </div>
             {match hub.sync.get() {

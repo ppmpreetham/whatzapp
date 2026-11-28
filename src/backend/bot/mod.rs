@@ -42,6 +42,7 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
             emit(Event::Connected);
             tokio::spawn(async move {
                 journal::resume(&client).await;
+                avatar::mine(&client).await;
                 contacts::resync(&client).await;
             });
         })

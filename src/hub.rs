@@ -11,6 +11,7 @@ pub struct Hub {
     pub session: Signal<Session>,
     pub burn: Signal<Option<String>>,
     pub sync: Signal<Option<u32>>,
+    pub me: Signal<String>,
     pub query: Signal<String>,
     pub tab: Signal<Tab>,
     pub found: Signal<Option<Sidebar>>,
@@ -28,6 +29,7 @@ impl Hub {
             session: use_signal(Session::default()),
             burn: use_signal(None),
             sync: use_signal(None),
+            me: use_signal(String::new()),
             query: use_signal(String::new()),
             tab: use_signal(Tab::All),
             found: use_signal(None),
@@ -59,6 +61,7 @@ impl Hub {
         self.query.set(String::new());
         self.found.set(None);
         self.sync.set(None);
+        self.me.set(String::new());
         self.burn.set(None);
         self.session.set(Session::Starting);
     }
