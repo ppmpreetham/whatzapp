@@ -1,5 +1,6 @@
 pub mod avatars;
 pub mod db;
+pub mod media;
 pub mod messages;
 pub mod pending;
 

@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, VecSource};
 
+use super::image::arrived;
 use super::rows::{append, mark, new_thread, prepend, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::model::{Row, State};
@@ -139,6 +140,16 @@ pub fn flags(chats: &mut Chats, cx: &mut App, jid: &str, unread: Option<u32>, ar
 pub fn bump(chats: &mut Chats, jid: &str) {
     if let Some(chat) = chats.list.iter_mut().find(|c| c.jid == jid) {
         chat.unread += 1;
+    }
+}
+
+pub fn arrive(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, path: String) {
+    let found = chats.list.iter().find(|c| c.jid == jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
+    if let Some((thread, record)) = found {
+        thread.update(cx, |state, cx| {
+            arrived(state, record, path);
+            cx.notify();
+        });
     }
 }
 

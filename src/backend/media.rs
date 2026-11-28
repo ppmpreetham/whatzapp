@@ -3,6 +3,7 @@ use whatsapp_rust::waproto::buffa::Message as _;
 
 pub const IMAGE: u8 = 1;
 
+#[derive(Default)]
 pub struct Media {
     pub kind: u8,
     pub w: u32,
@@ -12,6 +13,7 @@ pub struct Media {
     pub hash: String,
     pub desc: Vec<u8>,
     pub thumb: Vec<u8>,
+    pub cached: bool,
 }
 
 fn picture(message: &wa::Message) -> Option<(String, Media)> {
@@ -27,6 +29,7 @@ fn picture(message: &wa::Message) -> Option<(String, Media)> {
         mime: image.mimetype.clone().unwrap_or_default(),
         hash,
         desc: image.encode_to_vec(),
+        cached: !thumb.is_empty(),
         thumb,
     };
     Some((text, media))

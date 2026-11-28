@@ -58,7 +58,7 @@ fn replays_the_newest_per_chat_in_order_and_keeps_names() {
     assert!(flags.contains(&("b@s".into(), Some(2), Some(false))));
     assert!(flags.contains(&("a@s".into(), Some(0), Some(true))));
 
-    let media = Media { kind: IMAGE, w: 640, h: 480, size: 9, mime: "image/jpeg".into(), hash: "ab12".into(), desc: vec![1, 2], thumb: vec![7, 7] };
+    let media = Media { kind: IMAGE, w: 640, h: 480, size: 9, mime: "image/jpeg".into(), hash: "ab12".into(), desc: vec![1, 2], thumb: vec![7, 7], cached: true };
     let row = Row { mine: false, id: "img".into(), text: "Photo".into(), ts: 5, pin: false, media: Some(media), state: State::None };
     save(&mut [Event::Message { chat: "c@s".into(), name: String::new(), row }]);
     let db = chats().unwrap();

@@ -15,6 +15,7 @@ pub enum Event {
     Name { chat: String, name: String, saved: bool },
     Avatar { chat: String, path: String },
     Me(String),
+    Image { chat: String, id: String, path: String },
     Chat { chat: String, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool> },
     Unread(String),
     Pin { chat: String, id: String, on: bool },
@@ -27,6 +28,7 @@ pub enum Outgoing {
     Text { chat: String, text: String, id: String },
     Older { chat: String, loaded: usize },
     Avatars(Vec<String>),
+    Download { chat: String, id: String },
 }
 
 static SINK: OnceLock<UnboundedSender<Event>> = OnceLock::new();
@@ -59,6 +61,10 @@ pub fn read(chat: &str) {
     let mut event = Event::Chat { chat: chat.into(), unread: Some(0), archived: None, pinned: None };
     crate::storage::messages::save(std::slice::from_mut(&mut event));
     emit(event);
+}
+
+pub fn download(chat: &str, id: &str) {
+    queue(Outgoing::Download { chat: chat.into(), id: id.into() });
 }
 
 pub fn avatars(chats: Vec<String>) {

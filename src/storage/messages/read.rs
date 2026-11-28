@@ -1,19 +1,21 @@
 use rusqlite::{params, Connection};
 
 use crate::backend::event::Event;
+use crate::backend::media::Media;
 use crate::backend::model::{Row, State};
 use crate::storage::db::{chats, merge};
 
 const RECENT: u32 = 100;
 pub const PAGE: u32 = 50;
 const OPEN: usize = 30;
-const ROWS: &str = "SELECT mine, text, id, ts, pin, state FROM (SELECT seq, mine, text, id, ts, pin, state FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
+const ROWS: &str = "SELECT mine, text, id, ts, pin, state, kind, w, h, hash, cached FROM (SELECT seq, mine, text, id, ts, pin, state, kind, w, h, hash, EXISTS(SELECT 1 FROM thumbs WHERE thumbs.hash = messages.hash) AS cached FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
 const OLDEST: &str = "SELECT id, mine, ts FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id <> '' AND ts > 0 ORDER BY ts, seq LIMIT 1";
 
 fn rows(db: &Connection, chat: i64, limit: u32, skip: usize) -> rusqlite::Result<Vec<Row>> {
     let mut page = db.prepare(ROWS)?;
     let rows = page.query_map(params![chat, limit, skip as i64], |r| {
-        Ok(Row { mine: r.get(0)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, media: None, state: State::from_repr(r.get(5)?).unwrap_or_default() })
+        let media = Media { kind: r.get(6)?, w: r.get(7)?, h: r.get(8)?, hash: r.get(9)?, cached: r.get(10)?, ..Media::default() };
+        Ok(Row { mine: r.get(0)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, media: (media.kind != 0).then_some(media), state: State::from_repr(r.get(5)?).unwrap_or_default() })
     })?;
     rows.collect()
 }
@@ -44,6 +46,11 @@ pub fn before(jid: &str, loaded: usize, limit: usize) -> Vec<Row> {
         rows(&db, id, limit as u32, loaded)
     };
     chats().and_then(older).unwrap_or_default()
+}
+
+pub fn desc(jid: &str, id: &str) -> Option<(String, Vec<u8>)> {
+    let found = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?));
+    chats().ok()?.query_row("SELECT hash, desc FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2", params![jid, id], found).ok()
 }
 
 pub fn oldest(jid: &str) -> Option<(String, bool, u64)> {

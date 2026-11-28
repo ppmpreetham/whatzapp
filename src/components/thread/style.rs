@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -5,6 +7,7 @@ use blenderui::vlist::{
     theme_palette, Align, ItemPainter, ItemSource, Lines, List, ListState, Measurer, PaintSink, Palette, Record, Rect, Rgba, VecSource, FLAG_HEADER, SCROLLBAR_WIDTH,
 };
 
+use super::image::{Picture, INSET, UNDER};
 use crate::backend::model::State;
 use crate::theme;
 
@@ -74,6 +77,8 @@ pub struct Style {
     ink: Rgba,
     muted: Rgba,
     read: Rgba,
+    pub(super) pictures: HashMap<u64, Picture>,
+    shown: RefCell<HashMap<u64, Rect>>,
 }
 
 impl Style {
@@ -89,11 +94,25 @@ impl Style {
             ink: theme::rgba("foreground"),
             muted: theme::rgba("muted.foreground"),
             read: theme::rgba("base.blue"),
+            pictures: HashMap::new(),
+            shown: RefCell::new(HashMap::new()),
         }
     }
 
     fn toggle(&mut self, id: Option<u64>) {
         self.selected = if self.selected == id { None } else { id };
+    }
+
+    fn pull(&self, sink: &mut dyn PaintSink, at: Rect, loading: bool) {
+        let (x, y) = (at.x + at.w / 2.0, at.y + at.h / 2.0);
+        sink.round(Rect::new(x - 22.0, y - 22.0, 44.0, 44.0), 22.0, self.pal.back.opacity(0.6));
+        if !loading {
+            sink.image(Rect::new(x - 11.0, y - 11.0, 22.0, 22.0), "public/icons/download.svg");
+        }
+    }
+
+    fn above(&self, rec: &Record<'_>) -> f32 {
+        self.pictures.get(&rec.id).map_or(0.0, |p| p.h + INSET - PAD_Y + UNDER)
     }
 
     const fn selected(&self) -> Option<u64> {
@@ -115,7 +134,7 @@ impl Measurer for Style {
     }
 
     fn chrome(&self, rec: &Record<'_>) -> f32 {
-        2.0 * PAD_Y + gap(rec) + if data(rec)[LAST_AT] != 0 { COMPOSER } else { 0.0 }
+        2.0 * PAD_Y + gap(rec) + self.above(rec) + if data(rec)[LAST_AT] != 0 { COMPOSER } else { 0.0 }
     }
 }
 
@@ -130,10 +149,12 @@ impl ItemPainter for Style {
         if self.selected == Some(rec.id) {
             sink.fill(r, self.pal.sel.opacity(0.25));
         }
+        let picture = self.pictures.get(&rec.id);
+        let above = self.above(rec);
         let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end(), FONT)));
         let state = State::from_repr(d[STATE_AT]).unwrap_or_default();
         let room = if state > State::Pending { TICKS } else { 0.0 };
-        let (w, h) = (widest + 2.0 * PAD_X + room, lines.count() as f32 * LINE + 2.0 * PAD_Y);
+        let (w, h) = ((widest + 2.0 * PAD_X + room).max(picture.map_or(0.0, |p| p.w + 2.0 * INSET)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above);
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE };
         let y = r.y + gap(rec) * 0.5;
 
@@ -149,8 +170,21 @@ impl ItemPainter for Style {
             let q = RADIUS * scale;
             sink.round(Rect::new(if mine { bx + bw - q } else { bx }, by + bh - q, q, q), TAIL * scale, fill);
         }
+        if let Some(p) = picture {
+            let at = Rect::new(bx + INSET * scale, by + INSET * scale, bw - 2.0 * INSET * scale, p.h * scale);
+            if p.path.is_empty() {
+                sink.round(at, 8.0, self.muted.opacity(0.25));
+            } else {
+                sink.image(at, &p.path);
+            }
+            sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
+            if !p.full {
+                self.pull(sink, at, p.loading);
+            }
+            self.shown.borrow_mut().insert(rec.id, at);
+        }
         for i in 0..lines.count() {
-            sink.text(bx + PAD_X * scale, by + (PAD_Y + LINE * (i as f32 + 0.5)) * scale, lines.line(rec.text, i), FONT * scale, ink);
+            sink.text(bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, lines.line(rec.text, i), FONT * scale, ink);
         }
         if mine && state > State::Pending {
             let (count, tick) = match state {
@@ -158,12 +192,17 @@ impl ItemPainter for Style {
                 State::Read => (2, self.read),
                 _ => (2, self.muted),
             };
-            ticks(sink, bx + bw - PAD_X * scale, by + (PAD_Y + LINE * (lines.count() as f32 - 0.5)) * scale, count, tick);
+            ticks(sink, bx + bw - PAD_X * scale, by + (PAD_Y + above + LINE * (lines.count() as f32 - 0.5)) * scale, count, tick);
         }
         if d[PIN_AT] != 0 {
             let at = if mine { x - PIN - 4.0 } else { x + w + 4.0 };
             sink.image(Rect::new(at, y + rise + (h - PIN) * 0.5, PIN, PIN), "public/icons/pin.svg");
         }
+    }
+
+    fn hit(&self, _: Rect, rec: &Record<'_>, _: &Lines, x: f32, y: f32) -> u32 {
+        let inside = self.shown.borrow().get(&rec.id).is_some_and(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+        u32::from(inside && self.pictures.get(&rec.id).is_some_and(|p| !p.full))
     }
 
     fn skeleton(&self, sink: &mut dyn PaintSink, r: Rect, _: Option<&Record<'_>>) {

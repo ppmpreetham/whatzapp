@@ -1,6 +1,7 @@
 use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, List, ListState, ListView, Message, Options, VecSource, FLAG_HEADER};
 
+use super::image::picture;
 use super::style::{now_ms, Data, Style, BASE, BORN_AT, LAST_AT, PIN_AT, STATE_AT, TAIL_AT};
 use crate::backend::model::Row;
 
@@ -23,7 +24,7 @@ fn tweak(v: &mut VecSource, view: &mut ListView, i: usize, change: impl FnOnce(&
 }
 
 pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
-    let List { source: v, view, .. } = list;
+    let List { source: v, view, style, .. } = list;
     let n = v.len();
     let (mine, text) = (row.mine, row.text);
     let sender = u16::from(mine);
@@ -43,12 +44,14 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     d[STATE_AT] = row.state as u8;
     d[BORN_AT..].copy_from_slice(&now_ms().to_le_bytes());
     let bytes = text.len() as u64;
-    v.push(Message { id: v.get(n.wrapping_sub(1)).map_or(BASE, |m| m.id + 1), sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
+    let id = v.get(n.wrapping_sub(1)).map_or(BASE, |m| m.id + 1);
+    style.pictures.extend(picture(row.media.as_ref(), &row.id).map(|p| (id, p)));
+    v.push(Message { id, sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
     let _ = view.appended(1, bytes);
 }
 
 pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> Option<u64> {
-    let List { source: v, view, .. } = list;
+    let List { source: v, view, style, .. } = list;
     let base = v.get(0).map_or(BASE, |m| m.id) - rows.len() as u64;
     let sender = |i: usize| rows.get(i).map(|r| u16::from(r.mine)).or_else(|| v.get(0).filter(|_| i == rows.len()).map(|m| m.sender));
     let messages: Vec<Message> = rows
@@ -63,6 +66,7 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> Option
             Message { id: base + i as u64, sender: u16::from(row.mine), flags: if head { FLAG_HEADER } else { 0 }, text: row.text.clone(), data: d.to_vec(), ..Message::default() }
         })
         .collect();
+    style.pictures.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, picture(row.media.as_ref(), &row.id)?))));
     let bytes = messages.iter().map(|m| m.text.len() as u64).sum();
     v.prepend(messages);
     let _ = view.prepended(rows.len(), bytes);
