@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use blenderui::motion::{use_motion_value, MotionValue};
 use blenderui::prelude::*;
 
@@ -5,6 +7,7 @@ use crate::backend::session::Session;
 use crate::components::conversation::Find;
 use crate::components::sidebar::{filter, Sidebar, Tab};
 use crate::components::thread::Chats;
+use crate::fonts::{self, Phase};
 
 #[derive(Clone, Copy)]
 pub struct Hub {
@@ -20,6 +23,8 @@ pub struct Hub {
     pub find: Find,
     pub shift: Signal<bool>,
     pub burst: MotionValue,
+    pub settings: Signal<bool>,
+    pub fonts: Signal<HashMap<String, Phase>>,
 }
 
 impl Hub {
@@ -38,6 +43,8 @@ impl Hub {
             find: Find::create(),
             shift: use_signal(false),
             burst: use_motion_value(0.0),
+            settings: use_signal(false),
+            fonts: use_signal(fonts::phases()),
         }
     }
 

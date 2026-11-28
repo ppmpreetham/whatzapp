@@ -31,6 +31,11 @@ pub fn handle(e: &KeyDownEvent, w: &mut blenderui::Window, cx: &mut blenderui::A
         cx.stop_propagation();
     }
     let key = e.keystroke.key.to_ascii_lowercase();
+    if key == "escape" && hub.settings.get() {
+        hub.settings.set(false);
+        cx.prevent_default();
+        return;
+    }
     if let Some(command) = command(&key, m.control, m.shift, w.focused_id() == Some("find"), hub.find.open.get()) {
         cx.prevent_default();
         run(command, w, cx, hub);

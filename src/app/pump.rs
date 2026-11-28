@@ -37,6 +37,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Older { chat, rows, loaded } => inbox.update(|c| older(c, cx, &chat, &rows, loaded)),
         Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
         Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
+        Event::Font { file, ok } => crate::fonts::finish(hub, &file, ok),
         Event::LoggedOut => hub.reset(),
         Event::Sync(percent) => hub.sync.set((percent < 100).then(|| percent.max(hub.sync.get().unwrap_or(0)))),
         event => session(hub, event),

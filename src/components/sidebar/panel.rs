@@ -14,7 +14,7 @@ pub fn Panel(hub: Hub) {
         <div class="w-96 shrink-0 flex flex-col overflow-hidden border-r" style={utils::style(&[("border-color", "border")])}>
             <div class="flex items-center justify-between px-4 py-3">
                 <span class="text-lg font-semibold">"Chats"</span>
-                <div class="shrink-0 size-9 rounded-[18px] overflow-hidden" style={utils::style(&[("background-color", "secondary.background")])}>
+                <div class="shrink-0 size-9 rounded-[18px] overflow-hidden cursor-pointer" onClick={move |_, _, _| hub.settings.set(true)} style={utils::style(&[("background-color", "secondary.background")])}>
                     {if hub.me.get().is_empty() { rsx! { <div /> } } else { rsx! { <img src={avatars::round(&hub.me.get())} class="size-full" /> } }}
                 </div>
             </div>

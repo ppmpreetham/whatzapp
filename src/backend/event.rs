@@ -22,6 +22,7 @@ pub enum Event {
     Sync(u32),
     Older { chat: String, rows: Vec<Row>, loaded: usize },
     Backfilled(String),
+    Font { file: String, ok: bool },
 }
 
 pub enum Outgoing {
