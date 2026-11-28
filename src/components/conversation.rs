@@ -58,7 +58,6 @@ pub fn Conversation(name: SharedString, avatar: SharedString, chat: usize, inbox
                               value={draft.get()}
                               onInput={move |e| {
                                   let v = e.value.replace('\t', "");
-                                  // send on enter unless shift was held
                                   if v.ends_with('\n') && !shift.get() {
                                       draft.set(v.trim_end().to_string());
                                       send();

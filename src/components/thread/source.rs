@@ -23,7 +23,7 @@ pub struct Sample {
 }
 
 impl Sample {
-    pub fn new(chat: u64, len: usize) -> Self {
+    pub const fn new(chat: u64, len: usize) -> Self {
         Self { chat, len }
     }
 
