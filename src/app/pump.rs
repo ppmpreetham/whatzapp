@@ -1,0 +1,72 @@
+use blenderui::{vars, UiSender};
+
+use crate::backend::event::{self, Event};
+use crate::backend::init;
+use crate::backend::session::Session;
+use crate::components::sidebar::filter;
+use crate::components::thread::{avatar, bump, flags, loaded, older, pin, push, rename, status, wanted};
+use crate::hub::Hub;
+
+pub fn start(ui: UiSender, hub: Hub) {
+    let Some(mut events) = init::start() else { return };
+    std::thread::spawn(move || {
+        while let Some(first) = events.blocking_recv() {
+            let batch: Vec<Event> = std::iter::once(first).chain(std::iter::from_fn(|| events.try_recv().ok())).collect();
+            ui.send(move |cx| {
+                let messages = batch.into_iter().fold(false, |seen, event| apply(hub, cx, event) | seen);
+                settle(hub, cx, messages);
+            });
+        }
+    });
+}
+
+fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
+    let inbox = hub.inbox;
+    match event {
+        Event::Message { chat, name, row } => {
+            inbox.update(|c| push(c, cx, chat, &name, row));
+            return true;
+        }
+        Event::Status { chat, id, state } => inbox.update(|c| status(c, cx, &chat, &id, state)),
+        Event::Chat { chat, unread, archived, pinned } => inbox.update(|c| flags(c, cx, &chat, unread, archived, pinned)),
+        Event::Unread(chat) => unread(hub, &chat),
+        Event::Avatar { chat, path } => inbox.update(|c| avatar(c, cx, &chat, path)),
+        Event::Name { chat, name, .. } => inbox.update(|c| rename(c, cx, &chat, &name)),
+        Event::Older { chat, rows, loaded } => inbox.update(|c| older(c, cx, &chat, &rows, loaded)),
+        Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
+        Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
+        Event::LoggedOut => hub.reset(),
+        Event::Sync(percent) => hub.sync.set((percent < 100).then(|| percent.max(hub.sync.get().unwrap_or(0)))),
+        event => session(hub, event),
+    }
+    false
+}
+
+fn unread(hub: Hub, chat: &str) {
+    hub.inbox.update(|c| bump(c, chat));
+    if hub.inbox.with(|c| c.list.get(hub.selected.get()).is_some_and(|c| c.jid == chat)) {
+        event::read(chat);
+    }
+}
+
+fn session(hub: Hub, event: Event) {
+    if let (Session::Pairing(code), Event::Connected) = (hub.session.get(), &event) {
+        hub.burn.set(Some(code));
+    }
+    hub.session.update(|s| *s = std::mem::take(s).next(event));
+}
+
+fn settle(hub: Hub, cx: &mut blenderui::App, messages: bool) {
+    let jids = hub.inbox.update_untracked(wanted);
+    if !jids.is_empty() {
+        event::avatars(jids);
+    }
+    let view = hub.inbox.with(|c| filter(c, cx, hub.selected, &hub.query.get(), hub.tab.get(), hub.found.get()));
+    if view.is_some() || hub.found.get().is_some() {
+        hub.found.set(view);
+    }
+    if messages {
+        hub.burst.set(0.0);
+        hub.burst.animate(1.0, vars! { duration: 0.3, ease: "none" });
+    }
+}

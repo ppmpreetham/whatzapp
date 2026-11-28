@@ -1,0 +1,64 @@
+use blenderui::prelude::*;
+use blenderui::vlist::{Align, ItemSource, List, ListState, Message, Options, VecSource};
+
+use super::rows::Rows;
+
+const PREVIEW_CHARS: usize = 100;
+
+pub type Sidebar = Entity<ListState<VecSource, Rows>>;
+
+pub fn new(cx: &mut App, selected: Signal<usize>) -> Sidebar {
+    let opts = Options { stick_to_bottom: false, ..Options::default() };
+    let list = List::new(VecSource::new(), Rows::themed(selected), 384.0, 600.0, opts).expect("an empty list");
+    cx.new(|cx| ListState::new(list, cx))
+}
+
+#[must_use]
+pub fn neighbour(list: &List<VecSource, Rows>, chat: usize, back: bool) -> Option<usize> {
+    let n = list.source.len();
+    let next = match (list.source.index_of(chat as u64 + 1), back) {
+        (Some(at), false) => (at + 1) % n,
+        (Some(at), true) => (at + n - 1) % n,
+        (None, false) => 0,
+        (None, true) => n.saturating_sub(1),
+    };
+    self::chat(list, next)
+}
+
+pub fn reveal(list: &mut List<VecSource, Rows>, chat: usize) {
+    let row = list.source.index_of(chat as u64 + 1);
+    if let Some(row) = row.filter(|row| !list.view.visible_range().is_some_and(|seen| seen.contains(row))) {
+        list.view.jump_to(row, Align::Center);
+    }
+}
+
+pub fn hover(list: &mut List<VecSource, Rows>, item: Option<usize>) {
+    list.style.hovered = item.and_then(|i| list.source.get(i)).map(|m| m.id);
+}
+
+#[must_use]
+pub fn chat(list: &List<VecSource, Rows>, item: usize) -> Option<usize> {
+    list.source.get(item).map(|m| m.id as usize - 1)
+}
+
+fn row(last: &str, avatar: &str) -> Vec<u8> {
+    let preview: String = last.lines().next().unwrap_or("").chars().take(PREVIEW_CHARS).collect();
+    format!("{preview}\0{}", crate::storage::avatars::round(avatar)).into_bytes()
+}
+
+pub fn show(list: &mut List<VecSource, Rows>, at: usize, name: &str, last: &str, avatar: &str) {
+    list.source.push(Message { id: at as u64 + 1, text: name.into(), data: row(last, avatar), ..Message::default() });
+    let _ = list.view.appended(1, name.len() as u64);
+}
+
+pub fn sync(list: &mut List<VecSource, Rows>, at: usize, name: &str, last: &str, avatar: &str) {
+    if at == list.source.len() {
+        show(list, at, name, last, avatar);
+    } else {
+        if let Some(old) = list.source.get(at).filter(|m| m.text != name).map(|m| m.text.len() as u64) {
+            list.source.set_text(at, name);
+            list.view.edited(at, old, name.len() as u64);
+        }
+        list.source.set_data(at, &row(last, avatar));
+    }
+}

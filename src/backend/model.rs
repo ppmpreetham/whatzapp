@@ -1,0 +1,22 @@
+use super::media::Media;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, strum::FromRepr)]
+#[repr(u8)]
+pub enum State {
+    #[default]
+    None,
+    Pending,
+    Sent,
+    Delivered,
+    Read,
+}
+
+pub struct Row {
+    pub mine: bool,
+    pub text: String,
+    pub id: String,
+    pub ts: u64,
+    pub pin: bool,
+    pub media: Option<Media>,
+    pub state: State,
+}

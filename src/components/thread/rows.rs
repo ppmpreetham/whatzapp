@@ -2,7 +2,7 @@ use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, List, ListState, ListView, Message, Options, VecSource, FLAG_HEADER};
 
 use super::style::{now_ms, Data, Style, BASE, BORN_AT, LAST_AT, PIN_AT, STATE_AT, TAIL_AT};
-use crate::backend::event::Row;
+use crate::backend::model::Row;
 
 pub type Thread = Entity<ListState<VecSource, Style>>;
 

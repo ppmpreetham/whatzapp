@@ -1,5 +1,4 @@
-pub mod thread;
-pub mod sidebar;
-pub mod conversation;
-pub mod qr;
 pub mod burn;
+pub mod conversation;
+pub mod sidebar;
+pub mod thread;

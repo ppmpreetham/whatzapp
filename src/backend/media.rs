@@ -16,8 +16,8 @@ pub struct Media {
 
 fn picture(message: &wa::Message) -> Option<(String, Media)> {
     let mut image = message.image_message.as_option()?.clone();
-    let thumb = image.jpeg_thumbnail.take().unwrap_or_default().to_vec();
-    let hash = image.file_sha256.as_deref().unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect();
+    let thumb = image.jpeg_thumbnail.take().unwrap_or_default();
+    let hash = image.file_sha256.as_deref().unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect::<_>();
     let text = image.caption.as_deref().filter(|c| !c.is_empty()).unwrap_or("Photo").to_string();
     let media = Media {
         kind: IMAGE,

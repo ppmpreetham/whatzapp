@@ -1,0 +1,52 @@
+use rusqlite::{params, Connection};
+
+use crate::backend::event::Event;
+use crate::backend::model::{Row, State};
+use crate::storage::db::{chats, merge};
+
+const RECENT: u32 = 100;
+pub const PAGE: u32 = 50;
+const OPEN: usize = 30;
+const ROWS: &str = "SELECT mine, text, id, ts, pin, state FROM (SELECT seq, mine, text, id, ts, pin, state FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
+const OLDEST: &str = "SELECT id, mine, ts FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id <> '' AND ts > 0 ORDER BY ts, seq LIMIT 1";
+
+fn rows(db: &Connection, chat: i64, limit: u32, skip: usize) -> rusqlite::Result<Vec<Row>> {
+    let mut page = db.prepare(ROWS)?;
+    let rows = page.query_map(params![chat, limit, skip as i64], |r| {
+        Ok(Row { mine: r.get(0)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, media: None, state: State::from_repr(r.get(5)?).unwrap_or_default() })
+    })?;
+    rows.collect()
+}
+
+fn read() -> rusqlite::Result<Vec<Event>> {
+    let db = chats()?;
+    merge(&db);
+    let all = db.prepare("SELECT id, jid, name, unread, archived, pinned FROM chats WHERE jid NOT LIKE '%@broadcast' AND jid NOT LIKE '%@newsletter' ORDER BY pinned DESC, (SELECT MAX(ts) FROM messages WHERE chat = chats.id) DESC")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<Vec<(i64, String, String, u32, bool, bool)>>>()?;
+    let mut events = Vec::new();
+    for (rank, (id, jid, name, unread, archived, pinned)) in all.into_iter().enumerate() {
+        for row in rows(&db, id, if rank < OPEN { RECENT } else { 1 }, 0)? {
+            events.push(Event::Message { chat: jid.clone(), name: name.clone(), row });
+        }
+        if unread > 0 || archived || pinned {
+            events.push(Event::Chat { chat: jid, unread: Some(unread), archived: Some(archived), pinned: Some(pinned) });
+        }
+    }
+    Ok(events)
+}
+
+pub fn replay() -> impl Iterator<Item = Event> {
+    read().unwrap_or_default().into_iter()
+}
+
+pub fn before(jid: &str, loaded: usize, limit: usize) -> Vec<Row> {
+    let older = |db: Connection| {
+        let id = db.query_row("SELECT id FROM chats WHERE jid = ?1", [jid], |r| r.get(0))?;
+        rows(&db, id, limit as u32, loaded)
+    };
+    chats().and_then(older).unwrap_or_default()
+}
+
+pub fn oldest(jid: &str) -> Option<(String, bool, u64)> {
+    let anchor = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as u64));
+    chats().ok()?.query_row(OLDEST, [jid], anchor).ok()
+}

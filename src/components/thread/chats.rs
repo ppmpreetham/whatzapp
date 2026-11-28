@@ -5,7 +5,7 @@ use blenderui::vlist::{ItemSource, VecSource};
 
 use super::rows::{append, mark, new_thread, prepend, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
-use crate::backend::event::{Row, State};
+use crate::backend::model::{Row, State};
 use crate::components::sidebar::{self, Sidebar};
 
 #[derive(Clone)]

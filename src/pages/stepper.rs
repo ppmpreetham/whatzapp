@@ -1,6 +1,6 @@
 use blenderui::prelude::*;
 
-use crate::components::qr::Qr;
+use crate::components::burn::Qr;
 use crate::backend::session::Session;
 
 #[component]

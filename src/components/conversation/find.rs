@@ -1,39 +1,16 @@
 use blenderui::prelude::*;
 use blenderui::vlist::ItemSource;
-use nucleo::pattern::{CaseMatching, Normalization, Pattern};
-use nucleo::{Config, Matcher, Utf32Str};
 
-use crate::components::sidebar::{self, Sidebar};
+use super::ROUND;
 use crate::components::thread::{older, reveal, Chats};
 use crate::storage::messages;
-use crate::tabs::Tab;
+use crate::utils::cx;
 
-pub fn filter(chats: &Chats, cx: &mut App, selected: Signal<usize>, query: &str, tab: Tab, previous: Option<Sidebar>) -> Option<Sidebar> {
-    let searching = !query.trim().is_empty();
-    if !searching && tab == Tab::All && !chats.list.iter().any(|c| c.archived) {
-        return None;
-    }
-    let pattern = Pattern::parse(query, CaseMatching::Smart, Normalization::Smart);
-    let (mut matcher, mut buf) = (Matcher::new(Config::DEFAULT), Vec::new());
-    let scores: Vec<Option<u32>> = chats.list.iter().map(|c| if searching { pattern.score(Utf32Str::new(&c.name, &mut buf), &mut matcher) } else { Some(0) }).collect();
-    let floor = scores.iter().flatten().max().map_or(0, |best| best / 2);
-    let offset = previous.map_or(0.0, |old| old.read(cx).view.scroll_extent().0);
-    let found = sidebar::new(cx, selected);
-    found.update(cx, |state, cx| {
-        for (at, chat) in chats.list.iter().enumerate().filter(|(at, c)| tab.matches(c) && scores[*at].is_some_and(|s| s >= floor)) {
-            sidebar::show(state, at, &chat.name, &chat.last, &chat.avatar);
-        }
-        state.view.scroll_to_offset(offset);
-        cx.notify();
-    });
-    Some(found)
-}
-
-pub fn hits(chats: &Chats, chat: usize, query: &str) -> Vec<usize> {
+fn hits(chats: &Chats, chat: usize, query: &str) -> Vec<usize> {
     chats.list.get(chat).map(|c| messages::hits(&c.jid, query)).unwrap_or_default()
 }
 
-pub fn go(chats: &mut Chats, cx: &mut App, chat: usize, offset: usize) {
+fn go(chats: &mut Chats, cx: &mut App, chat: usize, offset: usize) {
     if let Some((jid, thread)) = chats.list.get(chat).map(|c| (c.jid.clone(), c.thread)) {
         let loaded = thread.read(cx).source.len();
         if offset >= loaded {
@@ -97,5 +74,24 @@ impl Find {
             self.at.set(to);
             inbox.update_untracked(|c| go(c, cx, chat, offset));
         }
+    }
+}
+
+#[component]
+pub fn FindBar(find: Find, inbox: Signal<Chats>, chat: usize) {
+    rsx! {
+        <div class={if find.open.get() { "shrink-0 px-4 py-2 flex items-center gap-2" } else { "h-0 overflow-hidden" }}>
+            <label class="flex-1 min-w-0 flex items-center h-9 px-3.5 rounded-[18px] bg-[color:var(--wz-surface)] focus-within:bg-[color:var(--wz-chip)]">
+                <textarea id="find" class="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)]" rows="1" live="true" placeholder="Search in chat" value={find.text()}
+                          onInput={move |e, _, app| find.query(inbox, chat, &e.value.replace('\n', ""), app)} />
+            </label>
+            <span class="shrink-0 text-xs text-[color:var(--wz-muted)]">{find.tally()}</span>
+            <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} onClick={move |_, _, app| find.step(inbox, chat, true, app)}>
+                <img src="public/icons/up.svg" width="16" height="16" />
+            </div>
+            <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} onClick={move |_, _, app| find.step(inbox, chat, false, app)}>
+                <img src="public/icons/down.svg" width="16" height="16" />
+            </div>
+        </div>
     }
 }

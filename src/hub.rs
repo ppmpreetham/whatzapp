@@ -1,0 +1,65 @@
+use blenderui::motion::{use_motion_value, MotionValue};
+use blenderui::prelude::*;
+
+use crate::backend::session::Session;
+use crate::components::conversation::Find;
+use crate::components::sidebar::{filter, Sidebar, Tab};
+use crate::components::thread::Chats;
+
+#[derive(Clone, Copy)]
+pub struct Hub {
+    pub session: Signal<Session>,
+    pub burn: Signal<Option<String>>,
+    pub sync: Signal<Option<u32>>,
+    pub query: Signal<String>,
+    pub tab: Signal<Tab>,
+    pub found: Signal<Option<Sidebar>>,
+    pub selected: Signal<usize>,
+    pub inbox: Signal<Chats>,
+    pub find: Find,
+    pub shift: Signal<bool>,
+    pub burst: MotionValue,
+}
+
+impl Hub {
+    pub fn create() -> Self {
+        let selected = use_signal(0usize);
+        Self {
+            session: use_signal(Session::default()),
+            burn: use_signal(None),
+            sync: use_signal(None),
+            query: use_signal(String::new()),
+            tab: use_signal(Tab::All),
+            found: use_signal(None),
+            selected,
+            inbox: use_signal(Chats::new(selected)),
+            find: Find::create(),
+            shift: use_signal(false),
+            burst: use_motion_value(0.0),
+        }
+    }
+
+    pub fn shown(self) -> Option<Sidebar> {
+        self.found.get().or_else(|| self.inbox.with(|c| c.sidebar))
+    }
+
+    pub fn pick(self, tab: Tab, cx: &mut blenderui::App) {
+        self.tab.set(tab);
+        self.found.set(self.inbox.with(|c| filter(c, cx, self.selected, &self.query.get(), tab, None)));
+    }
+
+    pub fn ask(self, text: &str, cx: &mut blenderui::App) {
+        self.query.set(text.into());
+        self.found.set(self.inbox.with(|c| filter(c, cx, self.selected, text, self.tab.get(), None)));
+    }
+
+    pub fn reset(self) {
+        self.inbox.set(Chats::new(self.selected));
+        self.selected.set(0);
+        self.query.set(String::new());
+        self.found.set(None);
+        self.sync.set(None);
+        self.burn.set(None);
+        self.session.set(Session::Starting);
+    }
+}

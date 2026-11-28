@@ -1,0 +1,56 @@
+use rusqlite::params;
+
+use crate::backend::event::Event;
+use crate::storage::db::chats;
+
+const CHAT: &str = "INSERT INTO chats(jid, name, rank) VALUES(?1, ?2, ?3)
+    ON CONFLICT(jid) DO UPDATE SET name = CASE WHEN excluded.name <> '' AND excluded.rank >= rank THEN excluded.name ELSE name END, rank = CASE WHEN excluded.name <> '' AND excluded.rank >= rank THEN excluded.rank ELSE rank END RETURNING id, name";
+const PUSH: u8 = 1;
+const SAVED: u8 = 2;
+const THUMB: &str = "INSERT OR IGNORE INTO thumbs(hash, bytes) VALUES(?1, ?2)";
+const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, w, h, size, mime, hash, desc) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 FROM messages WHERE chat = ?1 HAVING ?4 = '' OR NOT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND id = ?4)";
+const PIN: &str = "UPDATE messages SET pin = ?3 WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
+const STATE: &str = "UPDATE messages SET state = MAX(state, ?3) WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
+const CHAT_FLAGS: &str = "UPDATE chats SET unread = COALESCE(?2, unread), archived = COALESCE(?3, archived), pinned = COALESCE(?4, pinned) WHERE jid = ?1";
+
+fn write(events: &mut [Event]) -> rusqlite::Result<()> {
+    let mut db = chats()?;
+    let tx = db.transaction()?;
+    for event in events.iter_mut() {
+        match event {
+            Event::Message { chat, name, row } => {
+                let given = if name.contains('∙') { "" } else { name.as_str() };
+                let (id, stored): (i64, String) = tx.query_row(CHAT, params![&*chat, given, PUSH], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                *name = stored;
+                let m = row.media.as_ref();
+                let at = params![id, row.mine, row.text, row.id, row.ts as i64, m.map_or(0, |m| m.kind), m.map_or(0, |m| m.w), m.map_or(0, |m| m.h), m.map_or(0, |m| m.size as i64), m.map_or("", |m| m.mime.as_str()), m.map_or("", |m| m.hash.as_str()), m.map_or(&[][..], |m| m.desc.as_slice())];
+                tx.execute(APPEND, at)?;
+                if let Some(m) = m.filter(|m| !m.hash.is_empty() && !m.thumb.is_empty()) {
+                    tx.execute(THUMB, params![m.hash, m.thumb])?;
+                }
+            }
+            Event::Name { chat, name, saved } => {
+                let rank = if *saved { SAVED } else { PUSH };
+                *name = tx.query_row(CHAT, params![&*chat, &*name, rank], |r| r.get(1))?;
+            }
+            Event::Chat { chat, unread, archived, pinned } => {
+                tx.execute(CHAT_FLAGS, params![&*chat, *unread, *archived, *pinned])?;
+            }
+            Event::Unread(chat) => {
+                tx.execute("UPDATE chats SET unread = unread + 1 WHERE jid = ?1", [&*chat])?;
+            }
+            Event::Pin { chat, id, on } => {
+                tx.execute(PIN, params![&*chat, &*id, *on])?;
+            }
+            Event::Status { chat, id, state } => {
+                tx.execute(STATE, params![&*chat, &*id, *state as u8])?;
+            }
+            _ => {}
+        }
+    }
+    tx.commit()
+}
+
+pub fn save(events: &mut [Event]) {
+    write(events).ok();
+}

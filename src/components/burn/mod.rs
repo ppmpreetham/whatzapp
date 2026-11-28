@@ -6,7 +6,10 @@ use blenderui::prelude::*;
 use blenderui::vars;
 use blenderui::{sys, RenderTarget, ShaderEffect, TargetFormat};
 
-use crate::components::qr::qr_pixels;
+mod qr;
+
+use qr::qr_pixels;
+pub use qr::Qr;
 use crate::theme;
 
 const COMMON: &str = include_str!("common.glsl");

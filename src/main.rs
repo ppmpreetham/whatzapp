@@ -7,9 +7,7 @@ pub mod components;
 pub mod utils;
 pub mod pages;
 
-mod keys;
-mod search;
-mod tabs;
+mod hub;
 mod theme;
 mod backend;
 mod storage;

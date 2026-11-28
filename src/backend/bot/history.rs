@@ -1,0 +1,90 @@
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use whatsapp_rust::prelude::*;
+use whatsapp_rust::types::events::Event as Wa;
+
+use super::identity::{canon, junk};
+use super::live::pin;
+use crate::backend::event::{emit, Event};
+use crate::backend::media::content;
+use crate::backend::model::{Row, State};
+use crate::storage::messages;
+
+static CHUNKS: AtomicU32 = AtomicU32::new(0);
+const ON_DEMAND: i32 = 6;
+const QUIET: Duration = Duration::from_secs(20);
+
+const fn delivered(mine: bool, status: Option<i32>) -> State {
+    match (mine, status) {
+        (false, _) => State::None,
+        (true, Some(3)) => State::Delivered,
+        (true, Some(4 | 5)) => State::Read,
+        (true, _) => State::Sent,
+    }
+}
+
+pub async fn sync(event: &Wa, client: &Client) {
+    let Wa::HistorySync(sync) = event else { return };
+    let progress = sync.get().and_then(|h| h.progress);
+    let mut events: Vec<Event> = sync
+        .get()
+        .into_iter()
+        .flat_map(|h| &h.conversations)
+        .filter(|chat| !junk(&chat.id))
+        .flat_map(|chat| {
+            let name = chat.name.as_deref().or(chat.display_name.as_deref()).filter(|n| !n.contains('∙')).unwrap_or_default();
+            let mut found: Vec<(u64, Event)> = chat
+                .messages
+                .iter()
+                .filter_map(|m| m.message.as_option())
+                .filter_map(|info| {
+                    let message = info.message.as_option()?;
+                    let key = info.key.as_option();
+                    let ts = info.message_timestamp.unwrap_or_default();
+                    let event = match content(message) {
+                        Some((text, media)) => {
+                            let mine = key.and_then(|k| k.from_me).unwrap_or(false);
+                            let row = Row { mine, text, id: key.and_then(|k| k.id.clone()).unwrap_or_default(), ts, pin: false, media, state: delivered(mine, info.status.map(|s| s as i32)) };
+                            let who = if mine || !name.is_empty() || chat.id.ends_with("@g.us") { name } else { info.push_name.as_deref().unwrap_or_default() };
+                            Event::Message { chat: chat.id.clone(), name: who.into(), row }
+                        }
+                        None => pin(message, &chat.id)?,
+                    };
+                    Some((ts, event))
+                })
+                .collect();
+            found.sort_by_key(|(at, _)| *at);
+            let unread = chat.unread_count.unwrap_or(0).max(u32::from(chat.marked_as_unread.unwrap_or(false)));
+            let flags = (sync.sync_type() != ON_DEMAND).then(|| Event::Chat { chat: chat.id.clone(), unread: (unread > 0).then_some(unread), archived: chat.archived.filter(|&a| a), pinned: (chat.pinned.unwrap_or(0) > 0).then_some(true) });
+            found.into_iter().map(|(_, event)| event).chain(flags)
+        })
+        .collect();
+    let pushnames = sync.get().into_iter().flat_map(|h| &h.pushnames).filter_map(|p| Some(Event::Name { chat: p.id.clone()?, name: p.pushname.clone()?, saved: false }));
+    events.extend(pushnames);
+    for event in &mut events {
+        if let Event::Message { chat, .. } | Event::Pin { chat, .. } | Event::Name { chat, .. } | Event::Chat { chat, .. } = event {
+            *chat = canon(client, chat).await;
+        }
+    }
+    messages::save(&mut events);
+    if sync.sync_type() == ON_DEMAND {
+        let chats: BTreeSet<&str> = events.iter().filter_map(|e| if let Event::Message { chat, .. } = e { Some(chat.as_str()) } else { None }).collect();
+        chats.into_iter().for_each(|chat| emit(Event::Backfilled(chat.into())));
+    } else {
+        events.into_iter().for_each(emit);
+        progress.into_iter().for_each(|percent| emit(Event::Sync(percent.min(99))));
+        settle();
+    }
+}
+
+fn settle() {
+    let chunk = CHUNKS.fetch_add(1, Ordering::SeqCst) + 1;
+    tokio::spawn(async move {
+        tokio::time::sleep(QUIET).await;
+        if CHUNKS.load(Ordering::SeqCst) == chunk {
+            emit(Event::Sync(100));
+        }
+    });
+}
