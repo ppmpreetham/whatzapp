@@ -2,7 +2,7 @@ use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, List, ListState, ListView, Message, Options, VecSource, FLAG_HEADER};
 
 use super::image::picture;
-use super::style::{now_ms, Data, Style, BASE, BORN_AT, LAST_AT, PIN_AT, STATE_AT, TAIL_AT};
+use super::style::{now_ms, Data, Style, BASE, BORN_AT, LAST_AT, PIN_AT, STATE_AT, TAIL_AT, TS_AT};
 use crate::backend::model::Row;
 
 pub type Thread = Entity<ListState<VecSource, Style>>;
@@ -42,7 +42,8 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     d[LAST_AT] = 1;
     d[PIN_AT] = u8::from(row.pin);
     d[STATE_AT] = row.state as u8;
-    d[BORN_AT..].copy_from_slice(&now_ms().to_le_bytes());
+    d[BORN_AT..TS_AT].copy_from_slice(&now_ms().to_le_bytes());
+    d[TS_AT..].copy_from_slice(&(row.ts as u32).to_le_bytes());
     let bytes = text.len() as u64;
     let id = v.get(n.wrapping_sub(1)).map_or(BASE, |m| m.id + 1);
     style.pictures.extend(picture(row.media.as_ref(), &row.id).map(|p| (id, p)));
@@ -62,6 +63,7 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> Option
             d[TAIL_AT] = u8::from(sender(i + 1) != sender(i));
             d[PIN_AT] = u8::from(row.pin);
             d[STATE_AT] = row.state as u8;
+            d[TS_AT..].copy_from_slice(&(row.ts as u32).to_le_bytes());
             let head = i.checked_sub(1).and_then(sender) != sender(i);
             Message { id: base + i as u64, sender: u16::from(row.mine), flags: if head { FLAG_HEADER } else { 0 }, text: row.text.clone(), data: d.to_vec(), ..Message::default() }
         })
@@ -71,9 +73,4 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> Option
     v.prepend(messages);
     let _ = view.prepended(rows.len(), bytes);
     Some(base)
-}
-
-pub(super) fn mark(list: &mut List<VecSource, Style>, i: usize, change: impl FnOnce(&mut Data)) {
-    let List { source, view, .. } = list;
-    tweak(source, view, i, change);
 }

@@ -1,4 +1,5 @@
 mod chats;
+mod clock;
 mod image;
 mod rows;
 mod style;

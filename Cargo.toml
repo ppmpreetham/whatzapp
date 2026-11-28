@@ -13,7 +13,7 @@ sha2 = "0.11"
 # types
 serde = { version = "1", features = ["derive"] }
 rusqlite = { version = "=0.40.2", features = ["bundled"] }
-time = "0.3.55"
+time = { version = "0.3.55", features = ["local-offset"] }
 strum = { version = "0.28.0", features = ["derive"] }
 
 # backend

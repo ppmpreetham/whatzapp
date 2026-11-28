@@ -7,6 +7,7 @@ use blenderui::vlist::{
     theme_palette, Align, ItemPainter, ItemSource, Lines, List, ListState, Measurer, PaintSink, Palette, Record, Rect, Rgba, VecSource, FLAG_HEADER, SCROLLBAR_WIDTH,
 };
 
+use super::clock::hhmm;
 use super::image::{Picture, INSET, UNDER};
 use crate::backend::model::State;
 use crate::theme;
@@ -22,6 +23,8 @@ const RADIUS: f32 = 18.0;
 const TAIL: f32 = 6.0;
 const WIDEST: f32 = 0.78;
 const TICKS: f32 = 24.0;
+const SMALL: f32 = 11.0;
+const STAMP_GAP: f32 = 6.0;
 const PIN: f32 = 16.0;
 const COMPOSER: f32 = 64.0;
 const POP_MS: f32 = 200.0;
@@ -33,8 +36,9 @@ pub(super) const STATE_AT: usize = 1;
 pub(super) const PIN_AT: usize = 2;
 pub(super) const LAST_AT: usize = 3;
 pub(super) const BORN_AT: usize = 4;
+pub(super) const TS_AT: usize = 8;
 
-pub(super) type Data = [u8; 8];
+pub(super) type Data = [u8; 12];
 
 fn data(rec: &Record<'_>) -> Data {
     Data::try_from(rec.data).unwrap_or_default()
@@ -153,7 +157,14 @@ impl ItemPainter for Style {
         let above = self.above(rec);
         let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end(), FONT)));
         let state = State::from_repr(d[STATE_AT]).unwrap_or_default();
-        let room = if state > State::Pending { TICKS } else { 0.0 };
+        let ticked = mine && state > State::Pending;
+        let mut digits = [0u8; 5];
+        let stamp = match u32::from_le_bytes(d[TS_AT..].try_into().unwrap_or_default()) {
+            0 => "",
+            ts => hhmm(ts, &mut digits),
+        };
+        let stamp_w = if stamp.is_empty() { 0.0 } else { sink.text_width(stamp, SMALL) };
+        let room = if stamp.is_empty() { 0.0 } else { stamp_w + STAMP_GAP } + if ticked { TICKS } else { 0.0 };
         let (w, h) = ((widest + 2.0 * PAD_X + room).max(picture.map_or(0.0, |p| p.w + 2.0 * INSET)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above);
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE };
         let y = r.y + gap(rec) * 0.5;
@@ -186,13 +197,18 @@ impl ItemPainter for Style {
         for i in 0..lines.count() {
             sink.text(bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, lines.line(rec.text, i), FONT * scale, ink);
         }
-        if mine && state > State::Pending {
+        let last = by + (PAD_Y + above + LINE * (lines.count() as f32 - 0.5)) * scale;
+        let end = bx + bw - PAD_X * scale;
+        if !stamp.is_empty() {
+            sink.text(end - (if ticked { TICKS } else { 0.0 } + stamp_w) * scale, last, stamp, SMALL * scale, self.muted.opacity(alpha));
+        }
+        if ticked {
             let (count, tick) = match state {
                 State::Sent => (1, self.muted),
                 State::Read => (2, self.read),
                 _ => (2, self.muted),
             };
-            ticks(sink, bx + bw - PAD_X * scale, by + (PAD_Y + above + LINE * (lines.count() as f32 - 0.5)) * scale, count, tick);
+            ticks(sink, end, last, count, tick);
         }
         if d[PIN_AT] != 0 {
             let at = if mine { x - PIN - 4.0 } else { x + w + 4.0 };
