@@ -21,7 +21,6 @@ pub fn Conversation(name: SharedString, avatar: SharedString, chat: usize, inbox
     rsx! {
         <div class="relative flex flex-col w-full h-full bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style={theme::vars()}>
             <Header name={name} avatar={avatar} find={find} />
-            <div class="h-px shrink-0 bg-[color:var(--wz-border)]" />
             <FindBar find={find} inbox={inbox} chat={chat} />
             <Feed inbox={inbox} chat={chat} />
             <Composer inbox={inbox} chat={chat} shift={shift} />

@@ -27,6 +27,7 @@ pub fn vars() -> String {
         ("muted", "muted.foreground"),
         ("border", "border"),
         ("surface", "secondary.background"),
+        ("title", "title_bar.background"),
         ("chip", "secondary.active.background"),
         ("popover", "secondary.background"),
         ("in", "bubble.in.background"),

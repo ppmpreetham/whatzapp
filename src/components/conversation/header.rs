@@ -9,7 +9,7 @@ pub fn Header(name: SharedString, avatar: SharedString, find: Find) {
     let initial = initial(&name);
 
     rsx! {
-        <header class="relative z-[2] flex items-center gap-3 px-4 py-3 bg-[color:var(--wz-surface)]">
+        <header class="relative z-[2] flex items-center gap-3 px-4 py-3 bg-[color:var(--wz-title)]">
             <span class="shrink-0 size-9 rounded-[18px] overflow-hidden flex items-center justify-center bg-[color:var(--wz-chip)] text-[15px] font-medium">{if avatar.is_empty() { <span>{initial}</span> } else { <img src={crate::storage::avatars::round(&avatar)} class="size-full" /> }}</span>
             <div class="flex-1 min-w-0 flex flex-col">
                 <span class="text-[15px] leading-5 font-medium truncate">{name}</span>
