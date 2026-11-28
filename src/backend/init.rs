@@ -30,6 +30,7 @@ fn supervise(mut outbox: UnboundedReceiver<Outgoing>) {
                 emit(Event::LoggedOut);
                 wait = 1;
             }
+            // expo backoff
             Exit::Dropped => {
                 emit(Event::Offline);
                 std::thread::sleep(Duration::from_secs(wait));

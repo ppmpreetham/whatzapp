@@ -4,7 +4,7 @@ use crate::{keys, search, tabs::{self, Tab}, theme, utils};
 use crate::components::conversation::Conversation;
 use crate::backend::event::{self, Event};
 use crate::backend::init;
-use crate::components::thread::{avatar, bump, flags, loaded, older, pin, push, rename, sample, status, wanted, Chats};
+use crate::components::thread::{avatar, bump, flags, loaded, older, pin, push, rename, status, wanted, Chats};
 use crate::components::burn::Burn;
 use crate::components::sidebar::{self, syncing::Syncing, Sidebar};
 use crate::pages::stepper::Stepper;
@@ -29,13 +29,6 @@ pub fn App(ui: UiSender) {
     let burst = use_motion_value(0.0);
 
     use_effect!(move || {
-        if std::env::var_os("WZ_SAMPLE").is_some() {
-            ui.send(move |cx| {
-                inbox.update(|c| sample(c, cx, 40, 10_000_000));
-                session.set(Session::Online { offline: false });
-            });
-            return;
-        }
         let Some(mut events) = init::start() else { return };
         std::thread::spawn(move || {
             while let Some(first) = events.blocking_recv() {

@@ -15,6 +15,7 @@ use super::event::{emit, Event, Outgoing, Row, State};
 use super::media::{content, Media};
 use super::avatar;
 use super::journal::{self, Journal};
+use crate::storage::messages::PAGE;
 use crate::storage::{db, messages};
 
 pub enum Exit {
@@ -183,7 +184,7 @@ async fn receipt(event: &Wa, client: &Client) {
         _ => return,
     };
     let chat = canon(client, &r.source.chat.to_string()).await;
-    r.message_ids.iter().for_each(|id| status(&chat, &id.to_string(), state));
+    r.message_ids.iter().for_each(|id| status(&chat, id.as_ref(), state));
 }
 
 const fn delivered(mine: bool, status: Option<i32>) -> State {
@@ -291,7 +292,7 @@ async fn older(client: &Arc<Client>, chat: String, loaded: usize) {
     if rows.is_empty() {
         let first = messages::oldest(&chat).filter(|(_, _, ts)| ASKED.lock().is_ok_and(|mut asked| asked.insert(format!("{chat}:{ts}"))));
         if let (Some((id, mine, ts)), Ok(jid)) = (first, chat.parse::<Jid>()) {
-            client.fetch_message_history(&jid, &id, mine, ts as i64, messages::PAGE as i32).await.ok();
+            client.fetch_message_history(&jid, &id, mine, ts as i64, PAGE as i32).await.ok();
         }
     } else {
         emit(Event::Older { chat, rows, loaded });

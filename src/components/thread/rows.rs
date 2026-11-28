@@ -1,0 +1,75 @@
+use blenderui::prelude::*;
+use blenderui::vlist::{ItemSource, List, ListState, ListView, Message, Options, VecSource, FLAG_HEADER};
+
+use super::style::{now_ms, Data, Style, BASE, BORN_AT, LAST_AT, PIN_AT, STATE_AT, TAIL_AT};
+use crate::backend::event::Row;
+
+pub type Thread = Entity<ListState<VecSource, Style>>;
+
+pub(super) fn new_thread(cx: &mut App, source: VecSource) -> Thread {
+    let opts = Options { start_at_end: true, ..Options::default() };
+    let list = List::new(source, Style::themed(), 600.0, 400.0, opts).expect("a list");
+    cx.new(|cx| ListState::new(list, cx))
+}
+
+fn tweak(v: &mut VecSource, view: &mut ListView, i: usize, change: impl FnOnce(&mut Data)) {
+    if let Some(m) = v.get(i) {
+        let mut d = Data::try_from(m.data.as_slice()).unwrap_or_default();
+        let bytes = m.text.len() as u64;
+        change(&mut d);
+        v.set_data(i, &d);
+        view.edited(i, bytes, bytes);
+    }
+}
+
+pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
+    let List { source: v, view, .. } = list;
+    let n = v.len();
+    let (mine, text) = (row.mine, row.text);
+    let sender = u16::from(mine);
+    let first = n == 0 || v.get(n - 1).is_some_and(|p| p.sender != sender);
+    if n > 0 {
+        tweak(v, view, n - 1, |d| {
+            d[LAST_AT] = 0;
+            if !first {
+                d[TAIL_AT] = 0;
+            }
+        });
+    }
+    let mut d = Data::default();
+    d[TAIL_AT] = 1;
+    d[LAST_AT] = 1;
+    d[PIN_AT] = u8::from(row.pin);
+    d[STATE_AT] = row.state as u8;
+    d[BORN_AT..].copy_from_slice(&now_ms().to_le_bytes());
+    let bytes = text.len() as u64;
+    v.push(Message { id: v.get(n.wrapping_sub(1)).map_or(BASE, |m| m.id + 1), sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
+    let _ = view.appended(1, bytes);
+}
+
+pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> Option<u64> {
+    let List { source: v, view, .. } = list;
+    let base = v.get(0).map_or(BASE, |m| m.id) - rows.len() as u64;
+    let sender = |i: usize| rows.get(i).map(|r| u16::from(r.mine)).or_else(|| v.get(0).filter(|_| i == rows.len()).map(|m| m.sender));
+    let messages: Vec<Message> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let mut d = Data::default();
+            d[TAIL_AT] = u8::from(sender(i + 1) != sender(i));
+            d[PIN_AT] = u8::from(row.pin);
+            d[STATE_AT] = row.state as u8;
+            let head = i.checked_sub(1).and_then(sender) != sender(i);
+            Message { id: base + i as u64, sender: u16::from(row.mine), flags: if head { FLAG_HEADER } else { 0 }, text: row.text.clone(), data: d.to_vec(), ..Message::default() }
+        })
+        .collect();
+    let bytes = messages.iter().map(|m| m.text.len() as u64).sum();
+    v.prepend(messages);
+    let _ = view.prepended(rows.len(), bytes);
+    Some(base)
+}
+
+pub(super) fn mark(list: &mut List<VecSource, Style>, i: usize, change: impl FnOnce(&mut Data)) {
+    let List { source, view, .. } = list;
+    tweak(source, view, i, change);
+}

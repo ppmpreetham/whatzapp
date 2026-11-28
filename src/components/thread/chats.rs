@@ -1,0 +1,175 @@
+use std::collections::HashMap;
+
+use blenderui::prelude::*;
+use blenderui::vlist::{ItemSource, VecSource};
+
+use super::rows::{append, mark, new_thread, prepend, Thread};
+use super::style::{Data, PIN_AT, STATE_AT};
+use crate::backend::event::{Row, State};
+use crate::components::sidebar::{self, Sidebar};
+
+#[derive(Clone)]
+pub struct Chat {
+    pub jid: String,
+    ids: HashMap<String, u64>,
+    pub name: String,
+    pub last: SharedString,
+    pub avatar: SharedString,
+    pub unread: u32,
+    pub archived: bool,
+    pub pinned: bool,
+    asked: bool,
+    ts: u64,
+    pub thread: Thread,
+}
+
+#[derive(Clone)]
+pub struct Chats {
+    pub list: Vec<Chat>,
+    pub sidebar: Option<Sidebar>,
+    selected: Signal<usize>,
+}
+
+impl Chats {
+    #[must_use]
+    pub const fn new(selected: Signal<usize>) -> Self {
+        Self { list: Vec::new(), sidebar: None, selected }
+    }
+}
+
+pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) {
+    if !row.id.is_empty() && chats.list.iter().any(|c| c.jid == jid && c.ids.contains_key(&row.id)) {
+        return;
+    }
+    let at = chats.list.iter().position(|c| c.jid == jid).unwrap_or_else(|| {
+        let name = jid.split('@').next().unwrap_or_default().to_string();
+        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), avatar: SharedString::default(), unread: 0, archived: false, pinned: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
+        chats.list.len() - 1
+    });
+    let chat = &mut chats.list[at];
+    if !name.is_empty() {
+        chat.name = tidy(name);
+    }
+    let fresh = row.ts >= chat.ts;
+    if fresh {
+        chat.last = row.text.clone().into();
+    }
+    chat.ts = chat.ts.max(row.ts);
+    let id = row.id.clone();
+    let record = chat.thread.update(cx, |state, cx| {
+        append(state, row);
+        cx.notify();
+        state.source.id_at(state.source.len() - 1)
+    });
+    if let (Some(record), false) = (record, id.is_empty()) {
+        chat.ids.insert(id, record);
+    }
+    let to = if fresh && at > 0 { place(chats, at) } else { at };
+    redraw(chats, cx, at.min(to), at.max(to));
+}
+
+fn place(chats: &mut Chats, at: usize) -> usize {
+    let chat = chats.list.remove(at);
+    let to = chats.list.iter().take_while(|c| (c.pinned, c.ts) >= (chat.pinned, chat.ts)).count();
+    chats.list.insert(to, chat);
+    let now = chats.selected.get();
+    let kept = if now > at { now - 1 } else { now };
+    chats.selected.set(if now == at { to } else if kept >= to { kept + 1 } else { kept });
+    to
+}
+
+fn redraw(chats: &mut Chats, cx: &mut App, lo: usize, hi: usize) {
+    let sidebar = *chats.sidebar.get_or_insert_with(|| sidebar::new(cx, chats.selected));
+    sidebar.update(cx, |state, cx| {
+        for (k, chat) in chats.list.iter().enumerate().take(hi + 1).skip(lo) {
+            sidebar::sync(state, k, &chat.name, &chat.last, &chat.avatar);
+        }
+        cx.notify();
+    });
+}
+
+fn flag(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, change: impl FnOnce(&mut Data)) {
+    let found = chats.list.iter().find(|c| c.jid == jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
+    if let Some((thread, record)) = found {
+        thread.update(cx, |state, cx| {
+            if let Some(i) = state.source.index_of(record) {
+                mark(state, i, change);
+            }
+            cx.notify();
+        });
+    }
+}
+
+pub fn pin(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, on: bool) {
+    flag(chats, cx, jid, id, |d| d[PIN_AT] = u8::from(on));
+}
+
+pub fn status(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, state: State) {
+    flag(chats, cx, jid, id, |d| d[STATE_AT] = d[STATE_AT].max(state as u8));
+}
+
+pub fn rename(chats: &mut Chats, cx: &mut App, jid: &str, name: &str) {
+    if let (Some(at), Some(sidebar)) = (chats.list.iter().position(|c| c.jid == jid), chats.sidebar) {
+        let chat = &mut chats.list[at];
+        chat.name = tidy(name);
+        sidebar.update(cx, |state, cx| {
+            sidebar::sync(state, at, &chat.name, &chat.last, &chat.avatar);
+            cx.notify();
+        });
+    }
+}
+
+fn tidy(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn flags(chats: &mut Chats, cx: &mut App, jid: &str, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool>) {
+    if let Some(at) = chats.list.iter().position(|c| c.jid == jid) {
+        let chat = &mut chats.list[at];
+        chat.unread = unread.unwrap_or(chat.unread);
+        chat.archived = archived.unwrap_or(chat.archived);
+        if pinned.is_some_and(|p| p != chat.pinned) {
+            chat.pinned = !chat.pinned;
+            let to = place(chats, at);
+            redraw(chats, cx, at.min(to), at.max(to));
+        }
+    }
+}
+
+pub fn bump(chats: &mut Chats, jid: &str) {
+    if let Some(chat) = chats.list.iter_mut().find(|c| c.jid == jid) {
+        chat.unread += 1;
+    }
+}
+
+pub fn avatar(chats: &mut Chats, cx: &mut App, jid: &str, path: String) {
+    if let (Some(at), Some(sidebar)) = (chats.list.iter().position(|c| c.jid == jid), chats.sidebar) {
+        let chat = &mut chats.list[at];
+        chat.avatar = path.into();
+        sidebar.update(cx, |state, cx| {
+            sidebar::sync(state, at, &chat.name, &chat.last, &chat.avatar);
+            cx.notify();
+        });
+    }
+}
+
+pub fn wanted(chats: &mut Chats) -> Vec<String> {
+    chats.list.iter_mut().filter_map(|c| (!std::mem::replace(&mut c.asked, true)).then(|| c.jid.clone())).collect()
+}
+
+pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row], loaded: usize) {
+    if let Some(chat) = chats.list.iter_mut().find(|c| c.jid == jid) {
+        let base = chat.thread.update(cx, |state, cx| {
+            cx.notify();
+            if state.source.len() == loaded { prepend(state, rows) } else { None }
+        });
+        if let Some(base) = base {
+            chat.ids.extend(rows.iter().enumerate().filter(|(_, r)| !r.id.is_empty()).map(|(i, r)| (r.id.clone(), base + i as u64)));
+        }
+    }
+}
+
+#[must_use]
+pub fn loaded(chats: &Chats, cx: &App, jid: &str) -> usize {
+    chats.list.iter().find(|c| c.jid == jid).map_or(0, |c| c.thread.read(cx).source.len())
+}

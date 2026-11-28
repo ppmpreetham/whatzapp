@@ -4,7 +4,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
 use super::media::Media;
 
-#[derive(Clone, Copy, Default, PartialEq, PartialOrd, strum::FromRepr)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, strum::FromRepr)]
 #[repr(u8)]
 pub enum State {
     #[default]

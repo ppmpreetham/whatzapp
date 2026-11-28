@@ -1,0 +1,183 @@
+use std::sync::OnceLock;
+use std::time::Instant;
+
+use blenderui::vlist::{
+    theme_palette, ItemPainter, ItemSource, Lines, List, ListState, Measurer, PaintSink, Palette, Record, Rect, Rgba, VecSource, FLAG_HEADER, SCROLLBAR_WIDTH,
+};
+
+use crate::backend::event::State;
+use crate::theme;
+
+const FONT: f32 = 14.0;
+const LINE: f32 = 20.0;
+const PAD_X: f32 = 12.0;
+const PAD_Y: f32 = 8.0;
+const SIDE: f32 = 16.0;
+const RUN_GAP: f32 = 6.0;
+const GAP: f32 = 2.0;
+const RADIUS: f32 = 18.0;
+const TAIL: f32 = 6.0;
+const WIDEST: f32 = 0.78;
+const TICKS: f32 = 24.0;
+const PIN: f32 = 16.0;
+const COMPOSER: f32 = 64.0;
+const POP_MS: f32 = 200.0;
+
+const MINE: u16 = 1;
+pub(super) const BASE: u64 = 1 << 32;
+pub(super) const TAIL_AT: usize = 0;
+pub(super) const STATE_AT: usize = 1;
+pub(super) const PIN_AT: usize = 2;
+pub(super) const LAST_AT: usize = 3;
+pub(super) const BORN_AT: usize = 4;
+
+pub(super) type Data = [u8; 8];
+
+fn data(rec: &Record<'_>) -> Data {
+    Data::try_from(rec.data).unwrap_or_default()
+}
+
+pub(super) fn now_ms() -> u32 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u32 + 1_000_000
+}
+
+fn ease_out(t: f32, power: i32) -> f32 {
+    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(power)
+}
+
+fn pop(d: &Data) -> (f32, f32) {
+    let born = u32::from_le_bytes([d[BORN_AT], d[BORN_AT + 1], d[BORN_AT + 2], d[BORN_AT + 3]]);
+    let age = now_ms().saturating_sub(born) as f32;
+    let rise = ease_out(age / POP_MS, 5);
+    (6.0 * (1.0 - rise), 0.97 + 0.03 * rise)
+}
+
+fn ticks(sink: &mut dyn PaintSink, right: f32, cy: f32, count: u8, ink: Rgba) {
+    for k in 0..count {
+        let (x, y) = (right - 10.0 - 5.0 * f32::from(count - 1 - k), cy - 4.0);
+        sink.line((x, y + 4.5), (x + 3.5, y + 8.0), ink, 1.5);
+        sink.line((x + 3.5, y + 8.0), (x + 10.0, y), ink, 1.5);
+    }
+}
+
+const fn gap(rec: &Record<'_>) -> f32 {
+    if rec.flags & FLAG_HEADER != 0 { RUN_GAP } else { GAP }
+}
+
+pub struct Style {
+    pal: Palette,
+    selected: Option<u64>,
+    mine: Rgba,
+    theirs: Rgba,
+    mine_ink: Rgba,
+    ink: Rgba,
+    muted: Rgba,
+    read: Rgba,
+}
+
+impl Style {
+    pub(super) fn themed() -> Self {
+        let mut pal = theme_palette();
+        pal.back = theme::rgba("background");
+        Self {
+            pal,
+            selected: None,
+            mine: theme::rgba("bubble.out.background"),
+            theirs: theme::rgba("bubble.in.background"),
+            mine_ink: theme::rgba("bubble.out.foreground"),
+            ink: theme::rgba("foreground"),
+            muted: theme::rgba("muted.foreground"),
+            read: theme::rgba("base.blue"),
+        }
+    }
+
+    fn toggle(&mut self, id: Option<u64>) {
+        self.selected = if self.selected == id { None } else { id };
+    }
+
+    const fn selected(&self) -> Option<u64> {
+        self.selected
+    }
+}
+
+impl Measurer for Style {
+    fn font_size(&self) -> f32 {
+        FONT
+    }
+
+    fn line_height(&self) -> f32 {
+        LINE
+    }
+
+    fn wrap_width(&self, _: &Record<'_>, list_width: f32) -> f32 {
+        ((list_width - SCROLLBAR_WIDTH - 2.0 * SIDE) * WIDEST - 2.0 * PAD_X).max(40.0)
+    }
+
+    fn chrome(&self, rec: &Record<'_>) -> f32 {
+        2.0 * PAD_Y + gap(rec) + if data(rec)[LAST_AT] != 0 { COMPOSER } else { 0.0 }
+    }
+}
+
+impl ItemPainter for Style {
+    fn palette(&self) -> &Palette {
+        &self.pal
+    }
+
+    fn item(&self, sink: &mut dyn PaintSink, r: Rect, rec: &Record<'_>, lines: &Lines) {
+        let d = data(rec);
+        let mine = rec.sender == MINE;
+        if self.selected == Some(rec.id) {
+            sink.fill(r, self.pal.sel.opacity(0.25));
+        }
+        let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end(), FONT)));
+        let state = State::from_repr(d[STATE_AT]).unwrap_or_default();
+        let room = if state > State::Pending { TICKS } else { 0.0 };
+        let (w, h) = (widest + 2.0 * PAD_X + room, lines.count() as f32 * LINE + 2.0 * PAD_Y);
+        let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE };
+        let y = r.y + gap(rec) * 0.5;
+
+        let (rise, scale) = pop(&d);
+        let (bw, bh) = (w * scale, h * scale);
+        let (bx, by) = (x + (w - bw) * 0.5, y + rise + (h - bh) * 0.5);
+        let alpha = if state == State::Pending { 0.4 } else { 1.0 };
+        let (fill, ink) = if mine { (self.mine, self.mine_ink) } else { (self.theirs, self.ink) };
+        let (fill, ink) = (fill.opacity(alpha), ink.opacity(alpha));
+
+        sink.round(Rect::new(bx, by, bw, bh), RADIUS * scale, fill);
+        if d[TAIL_AT] != 0 && alpha >= 1.0 {
+            let q = RADIUS * scale;
+            sink.round(Rect::new(if mine { bx + bw - q } else { bx }, by + bh - q, q, q), TAIL * scale, fill);
+        }
+        for i in 0..lines.count() {
+            sink.text(bx + PAD_X * scale, by + (PAD_Y + LINE * (i as f32 + 0.5)) * scale, lines.line(rec.text, i), FONT * scale, ink);
+        }
+        if mine && state > State::Pending {
+            let (count, tick) = match state {
+                State::Sent => (1, self.muted),
+                State::Read => (2, self.read),
+                _ => (2, self.muted),
+            };
+            ticks(sink, bx + bw - PAD_X * scale, by + (PAD_Y + LINE * (lines.count() as f32 - 0.5)) * scale, count, tick);
+        }
+        if d[PIN_AT] != 0 {
+            let at = if mine { x - PIN - 4.0 } else { x + w + 4.0 };
+            sink.image(Rect::new(at, y + rise + (h - PIN) * 0.5, PIN, PIN), "public/icons/pin.svg");
+        }
+    }
+
+    fn skeleton(&self, sink: &mut dyn PaintSink, r: Rect, _: Option<&Record<'_>>) {
+        sink.round(Rect::new(r.x + SIDE, r.y + GAP, 120.0, 24.0), 12.0, self.theirs.opacity(0.4));
+    }
+}
+
+pub fn select(i: usize, list: &mut List<VecSource, Style>) {
+    let id = list.source.id_at(i);
+    list.style.toggle(id);
+}
+
+#[must_use]
+pub fn copy(state: &ListState<VecSource, Style>) -> Option<String> {
+    let i = state.source.index_of(state.style.selected()?)?;
+    state.source.get(i).map(|m| m.text.clone())
+}
