@@ -1,7 +1,9 @@
 mod composer;
+mod emoji;
 mod feed;
 mod find;
 mod header;
+mod picker;
 
 use blenderui::prelude::*;
 
@@ -12,6 +14,7 @@ use feed::Feed;
 use header::Header;
 
 pub use find::Find;
+pub use picker::{Pick, Picker};
 use find::FindBar;
 
 const ROUND: &str = "shrink-0 rounded-full flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-95";

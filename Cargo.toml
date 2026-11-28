@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 blenderui = { path = "../BUI/bindings/rust/blenderui" }
 nucleo = "0.5.0"
+emojis = "0.9"
 
 # types
 serde = { version = "1", features = ["derive"] }
