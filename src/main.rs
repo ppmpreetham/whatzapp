@@ -9,6 +9,7 @@ pub mod pages;
 
 mod keys;
 mod search;
+mod tabs;
 mod theme;
 mod backend;
 mod storage;
