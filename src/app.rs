@@ -20,6 +20,7 @@ pub fn App(ui: UiSender) {
     let sync = use_signal(None::<u32>);
     let query = use_signal(String::new());
     let shift = use_signal(false);
+    let scan = search::Find::create();
     let tab = use_signal(Tab::All);
     let found = use_signal(None::<Sidebar>);
     let finder = ui.clone();
@@ -91,6 +92,7 @@ pub fn App(ui: UiSender) {
 
     use_effect!(move || {
         let at = selected.get();
+        scan.clear();
         if let Some(jid) = inbox.update_untracked(|c| c.list.get(at).map(|c| c.jid.clone())) {
             event::read(&jid);
         }
@@ -104,9 +106,9 @@ pub fn App(ui: UiSender) {
         });
     }, [selected.get()]);
 
-    let (current, face, count, sidebar) = inbox.with(|c| {
+    let (current, face, sidebar) = inbox.with(|c| {
         let chat = c.list.get(selected.get());
-        (chat.map_or_else(String::new, |c| c.name.clone()), chat.map_or_else(SharedString::default, |c| c.avatar.clone()), c.list.len(), c.sidebar)
+        (chat.map_or_else(String::new, |c| c.name.clone()), chat.map_or_else(SharedString::default, |c| c.avatar.clone()), c.sidebar)
     });
     let find = move |text: String| {
         query.set(text.clone());
@@ -155,7 +157,7 @@ pub fn App(ui: UiSender) {
     };
 
     let chats_view = |burn_code: Option<String>, offline: bool| rsx! {
-      <body class="m-0 size-full flex flex-row relative" onKeyDownCapture={move |e, w, cx| keys::handle(e, w, cx, count, selected, shift)} style={utils::style(&[("background-color", "background"), ("color", "foreground")])}>
+      <body class="m-0 size-full flex flex-row relative" onKeyDownCapture={move |e, w, cx| keys::handle(e, w, cx, &keys::Keys { selected, shift, inbox, find: scan, found })} style={utils::style(&[("background-color", "background"), ("color", "foreground")])}>
         <div class="w-96 shrink-0 flex flex-col overflow-hidden border-r" style={utils::style(&[("border-color", "border")])}>
           <div class="flex items-center justify-between px-4 py-3">
             <span class="text-lg font-semibold">"Chats"</span>
@@ -169,7 +171,7 @@ pub fn App(ui: UiSender) {
           }}
           <label class="ml-2 mr-[18px] mb-2 px-3 h-9 flex items-center gap-2 rounded-lg" style={utils::style(&[("background-color", "secondary.background")])}>
             <img src="public/icons/search.svg" width="16" height="16" />
-            <textarea class="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5" style={utils::style(&[("color", "foreground")])} rows="1" live="true" placeholder="Search" value={query.get()} onInput={move |e| find(e.value.replace(['\n', '\t'], ""))} />
+            <textarea id="search" class="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5" style={utils::style(&[("color", "foreground")])} rows="1" live="true" placeholder="Search" value={query.get()} onInput={move |e| find(e.value.replace(['\n', '\t'], ""))} />
           </label>
           {match tab.get() {
               Tab::Archived => archive_row(true),
@@ -184,7 +186,7 @@ pub fn App(ui: UiSender) {
           </div>
         </div>
         <div class="flex-1 min-w-0">
-          <Conversation name={current} avatar={face} chat={selected.get()} inbox={inbox} shift={shift} />
+          <Conversation name={current} avatar={face} chat={selected.get()} inbox={inbox} find={scan} shift={shift} />
         </div>
         <div class="absolute top-0 left-0 pointer-events-none">{canvas(move |_, _| { let _ = burst.get(); }).w(px(1.0)).h(px(1.0))}</div>
         {offline_banner(offline)}
