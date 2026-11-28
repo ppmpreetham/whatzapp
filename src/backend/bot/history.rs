@@ -7,6 +7,7 @@ use whatsapp_rust::types::events::Event as Wa;
 
 use super::identity::{canon, junk};
 use super::live::pin;
+use super::react::{listed, reaction, tallies, who};
 use crate::backend::event::{emit, Event};
 use crate::backend::media::content;
 use crate::backend::model::{Row, State};
@@ -39,20 +40,22 @@ pub async fn sync(event: &Wa, client: &Client) {
                 .messages
                 .iter()
                 .filter_map(|m| m.message.as_option())
-                .filter_map(|info| {
-                    let message = info.message.as_option()?;
+                .flat_map(|info| {
                     let key = info.key.as_option();
                     let ts = info.message_timestamp.unwrap_or_default();
-                    let event = match content(message) {
-                        Some((text, media)) => {
-                            let mine = key.and_then(|k| k.from_me).unwrap_or(false);
-                            let row = Row { mine, text, id: key.and_then(|k| k.id.clone()).unwrap_or_default(), ts, pin: false, media, state: delivered(mine, info.status.map(|s| s as i32)) };
-                            let who = if mine || !name.is_empty() || chat.id.ends_with("@g.us") { name } else { info.push_name.as_deref().unwrap_or_default() };
-                            Event::Message { chat: chat.id.clone(), name: who.into(), row }
-                        }
-                        None => pin(message, &chat.id)?,
-                    };
-                    Some((ts, event))
+                    let main = info.message.as_option().and_then(|message| {
+                        let event = match content(message) {
+                            Some((text, media)) => {
+                                let mine = key.and_then(|k| k.from_me).unwrap_or(false);
+                                let row = Row { mine, text, id: key.and_then(|k| k.id.clone()).unwrap_or_default(), ts, pin: false, media, state: delivered(mine, info.status.map(|s| s as i32)), ..Row::default() };
+                                let who = if mine || !name.is_empty() || chat.id.ends_with("@g.us") { name } else { info.push_name.as_deref().unwrap_or_default() };
+                                Event::Message { chat: chat.id.clone(), name: who.into(), row }
+                            }
+                            None => pin(message, &chat.id).or_else(|| reaction(message, &chat.id, &who(key)))?,
+                        };
+                        Some((ts, event))
+                    });
+                    main.into_iter().chain(listed(info, &chat.id).into_iter().map(move |event| (ts, event)))
                 })
                 .collect();
             found.sort_by_key(|(at, _)| *at);
@@ -64,11 +67,12 @@ pub async fn sync(event: &Wa, client: &Client) {
     let pushnames = sync.get().into_iter().flat_map(|h| &h.pushnames).filter_map(|p| Some(Event::Name { chat: p.id.clone()?, name: p.pushname.clone()?, saved: false }));
     events.extend(pushnames);
     for event in &mut events {
-        if let Event::Message { chat, .. } | Event::Pin { chat, .. } | Event::Name { chat, .. } | Event::Chat { chat, .. } = event {
+        if let Event::Message { chat, .. } | Event::Pin { chat, .. } | Event::Name { chat, .. } | Event::Chat { chat, .. } | Event::Reaction { chat, .. } = event {
             *chat = canon(client, chat).await;
         }
     }
     messages::save(&mut events);
+    tallies(&events);
     if sync.sync_type() == ON_DEMAND {
         let chats: BTreeSet<&str> = events.iter().filter_map(|e| if let Event::Message { chat, .. } = e { Some(chat.as_str()) } else { None }).collect();
         chats.into_iter().for_each(|chat| emit(Event::Backfilled(chat.into())));

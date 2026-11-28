@@ -4,7 +4,7 @@ use crate::backend::event::{self, Event};
 use crate::backend::init;
 use crate::backend::session::Session;
 use crate::components::sidebar::filter;
-use crate::components::thread::{arrive, avatar, bump, flags, loaded, older, pin, push, rename, status, wanted};
+use crate::components::thread::{arrive, avatar, bump, flags, loaded, older, pin, push, rename, status, tally, wanted};
 use crate::hub::Hub;
 
 pub fn start(ui: UiSender, hub: Hub) {
@@ -31,6 +31,8 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Chat { chat, unread, archived, pinned } => inbox.update(|c| flags(c, cx, &chat, unread, archived, pinned)),
         Event::Unread(chat) => unread(hub, &chat),
         Event::Me(path) => hub.me.set(path),
+        Event::Tally { chat, id, counts } => inbox.update(|c| tally(c, cx, &chat, &id, counts)),
+        Event::Reaction { .. } => {}
         Event::Image { chat, id, path } => inbox.update(|c| arrive(c, cx, &chat, &id, path)),
         Event::Avatar { chat, path } => inbox.update(|c| avatar(c, cx, &chat, path)),
         Event::Name { chat, name, .. } => inbox.update(|c| rename(c, cx, &chat, &name)),

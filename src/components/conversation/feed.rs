@@ -2,17 +2,35 @@ use blenderui::prelude::*;
 use blenderui::vlist::variable_list;
 
 use crate::backend::event;
-use crate::components::thread::{copy, download, select, Chats};
+use crate::components::thread::{anchor, copy, download, hover, select, Anchor, Chats, Dock};
 
 #[component]
 pub fn Feed(inbox: Signal<Chats>, chat: usize) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
-    let pulling = jid.clone();
+    let open = use_signal(None::<Anchor>);
+    let hitting = jid.clone();
+    use_effect!(move || open.set(None), [chat]);
 
     rsx! {
-        <div class="flex-1 min-h-0">
+        <div class="relative flex-1 min-h-0">
             {match thread {
-                Some(thread) => rsx! { {variable_list(&thread).on_item_click(select).on_item_hit(move |i, part, list| if let (true, Some(jid)) = (part > 0, &pulling) { download(i, list, jid) }).on_copy(copy).on_view_change(move |info| if let (0, Some(jid)) = (info.range.start, &jid) { event::older(jid, info.count) }).size_full()} },
+                Some(thread) => rsx! { {variable_list(&thread)
+                    .on_item_click(select)
+                    .on_item_hit(move |i, part, list| if let Some(jid) = &hitting {
+                        match part {
+                            1 => download(i, list, jid),
+                            2 => open.set(anchor(i, list, jid)),
+                            _ => {}
+                        }
+                    })
+                    .on_item_hover(move |i, list| if open.get().is_none() { hover(i, list) })
+                    .on_copy(copy)
+                    .on_view_change(move |info| if let (0, Some(jid)) = (info.range.start, &jid) { event::older(jid, info.count) })
+                    .size_full()} },
+                None => rsx! { <div /> },
+            }}
+            {match open.get() {
+                Some(_) => rsx! { <Dock open={open} /> },
                 None => rsx! { <div /> },
             }}
         </div>

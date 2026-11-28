@@ -47,6 +47,8 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     let bytes = text.len() as u64;
     let id = v.get(n.wrapping_sub(1)).map_or(BASE, |m| m.id + 1);
     style.pictures.extend(picture(row.media.as_ref(), &row.id).map(|p| (id, p)));
+    style.reactions.insert(id, row.reactions);
+    style.keys.insert(id, row.id);
     v.push(Message { id, sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
     let _ = view.appended(1, bytes);
 }
@@ -68,9 +70,25 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> Option
             Message { id: base + i as u64, sender: u16::from(row.mine), flags: if head { FLAG_HEADER } else { 0 }, text: row.text.clone(), data: d.to_vec(), ..Message::default() }
         })
         .collect();
+    style.keys.extend(rows.iter().enumerate().map(|(i, row)| (base + i as u64, row.id.clone())));
+    style.reactions.extend(rows.iter().enumerate().map(|(i, row)| (base + i as u64, row.reactions.clone())));
     style.pictures.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, picture(row.media.as_ref(), &row.id)?))));
     let bytes = messages.iter().map(|m| m.text.len() as u64).sum();
     v.prepend(messages);
     let _ = view.prepended(rows.len(), bytes);
     Some(base)
+}
+
+pub(super) fn tallied(list: &mut List<VecSource, Style>, record: u64, counts: Vec<(String, u32)>) {
+    let List { source, view, style, .. } = list;
+    if let Some(i) = source.index_of(record) {
+        style.reactions.insert(record, counts);
+        let bytes = source.get(i).map_or(0, |m| m.text.len() as u64);
+        view.edited(i, bytes, bytes);
+    }
+}
+
+pub(super) fn mark(list: &mut List<VecSource, Style>, i: usize, change: impl FnOnce(&mut Data)) {
+    let List { source, view, .. } = list;
+    tweak(source, view, i, change);
 }

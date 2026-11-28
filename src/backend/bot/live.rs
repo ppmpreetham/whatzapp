@@ -2,6 +2,7 @@ use whatsapp_rust::prelude::*;
 
 use super::identity::{canon, junk};
 use super::publish;
+use super::react::{apply, reaction};
 use crate::backend::event::Event;
 use crate::backend::media::{content, Media};
 use crate::backend::model::{Row, State};
@@ -21,11 +22,14 @@ pub async fn incoming(ctx: &MessageContext) {
     }
     let name = if source.is_from_me || source.is_group { "" } else { &ctx.info.push_name };
     let message = |(text, media): (String, Option<Media>)| {
-        let row = Row { mine: source.is_from_me, text, id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false, media, state: if source.is_from_me { State::Sent } else { State::None } };
+        let row = Row { mine: source.is_from_me, text, id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false, media, state: if source.is_from_me { State::Sent } else { State::None }, ..Row::default() };
         Event::Message { chat: chat.as_str().into(), name: name.into(), row }
     };
     log::info!("live {} from {chat} offline={} text={}", ctx.info.id, ctx.info.is_offline, ctx.message.text_content().is_some());
-    if let Some(event) = content(&ctx.message).map(message).or_else(|| pin(&ctx.message, &chat)) {
+    let by = if source.is_from_me { "me".into() } else { source.sender.to_string() };
+    if let Some(event) = reaction(&ctx.message, &chat, &by) {
+        apply(event);
+    } else if let Some(event) = content(&ctx.message).map(message).or_else(|| pin(&ctx.message, &chat)) {
         let unread = !source.is_from_me && matches!(event, Event::Message { .. });
         publish(event);
         if unread {

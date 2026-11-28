@@ -11,6 +11,7 @@ pub enum State {
     Read,
 }
 
+#[derive(Default)]
 pub struct Row {
     pub mine: bool,
     pub text: String,
@@ -18,5 +19,6 @@ pub struct Row {
     pub ts: u64,
     pub pin: bool,
     pub media: Option<Media>,
+    pub reactions: Vec<(String, u32)>,
     pub state: State,
 }

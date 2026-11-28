@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -8,6 +9,7 @@ use blenderui::vlist::{
 };
 
 use super::clock::hhmm;
+use super::dock::BUTTON;
 use super::image::{Picture, INSET, UNDER};
 use crate::backend::model::State;
 use crate::theme;
@@ -25,11 +27,14 @@ const WIDEST: f32 = 0.78;
 const TICKS: f32 = 24.0;
 const SMALL: f32 = 11.0;
 const STAMP_GAP: f32 = 6.0;
+const CHIP: f32 = 22.0;
+const CHIP_GAP: f32 = 4.0;
+const EDGE: f32 = 6.0;
 const PIN: f32 = 16.0;
 const COMPOSER: f32 = 64.0;
 const POP_MS: f32 = 200.0;
 
-const MINE: u16 = 1;
+pub(super) const MINE: u16 = 1;
 pub(super) const BASE: u64 = 1 << 32;
 pub(super) const TAIL_AT: usize = 0;
 pub(super) const STATE_AT: usize = 1;
@@ -39,6 +44,7 @@ pub(super) const BORN_AT: usize = 4;
 pub(super) const TS_AT: usize = 8;
 
 pub(super) type Data = [u8; 12];
+pub(super) type Spots = Rc<RefCell<HashMap<u64, Rect>>>;
 
 fn data(rec: &Record<'_>) -> Data {
     Data::try_from(rec.data).unwrap_or_default()
@@ -82,7 +88,11 @@ pub struct Style {
     muted: Rgba,
     read: Rgba,
     pub(super) pictures: HashMap<u64, Picture>,
+    pub(super) reactions: HashMap<u64, Vec<(String, u32)>>,
+    pub(super) keys: HashMap<u64, String>,
+    pub(super) hovered: Option<u64>,
     shown: RefCell<HashMap<u64, Rect>>,
+    buttons: Rc<RefCell<HashMap<u64, Rect>>>,
 }
 
 impl Style {
@@ -99,7 +109,11 @@ impl Style {
             muted: theme::rgba("muted.foreground"),
             read: theme::rgba("base.blue"),
             pictures: HashMap::new(),
+            reactions: HashMap::new(),
+            keys: HashMap::new(),
+            hovered: None,
             shown: RefCell::new(HashMap::new()),
+            buttons: Rc::new(RefCell::new(HashMap::new())),
         }
     }
 
@@ -112,6 +126,33 @@ impl Style {
         sink.round(Rect::new(x - 22.0, y - 22.0, 44.0, 44.0), 22.0, self.pal.back.opacity(0.6));
         if !loading {
             sink.image(Rect::new(x - 11.0, y - 11.0, 22.0, 22.0), "public/icons/download.svg");
+        }
+    }
+
+    pub(super) fn buttons(&self) -> Spots {
+        Rc::clone(&self.buttons)
+    }
+
+    fn below(&self, rec: &Record<'_>) -> f32 {
+        if self.reactions.get(&rec.id).is_some_and(|r| !r.is_empty()) { CHIP + CHIP_GAP } else { 0.0 }
+    }
+
+    fn chips(&self, sink: &mut dyn PaintSink, rec: &Record<'_>, from: f32, top: f32, mine: bool, span: f32) {
+        let Some(counts) = self.reactions.get(&rec.id) else { return };
+        let labels: Vec<(String, f32)> = counts
+            .iter()
+            .map(|(emoji, n)| {
+                let label = if *n > 1 { format!("{emoji} {n}") } else { emoji.clone() };
+                let width = sink.text_width(&label, SMALL + 2.0) + 16.0;
+                (label, width)
+            })
+            .collect();
+        let total = labels.iter().map(|(_, w)| w + CHIP_GAP).sum::<f32>() - CHIP_GAP;
+        let mut x = if mine { from + span - total } else { from };
+        for (label, w) in &labels {
+            sink.round(Rect::new(x, top, *w, CHIP), CHIP / 2.0, self.theirs);
+            sink.text(x + 8.0, top + CHIP / 2.0, label, SMALL + 2.0, self.ink);
+            x += w + CHIP_GAP;
         }
     }
 
@@ -138,7 +179,7 @@ impl Measurer for Style {
     }
 
     fn chrome(&self, rec: &Record<'_>) -> f32 {
-        2.0 * PAD_Y + gap(rec) + self.above(rec) + if data(rec)[LAST_AT] != 0 { COMPOSER } else { 0.0 }
+        2.0 * PAD_Y + gap(rec) + self.above(rec) + self.below(rec) + if data(rec)[LAST_AT] != 0 { COMPOSER } else { 0.0 }
     }
 }
 
@@ -210,6 +251,13 @@ impl ItemPainter for Style {
             };
             ticks(sink, end, last, count, tick);
         }
+        self.chips(sink, rec, bx, by + bh + CHIP_GAP, mine, bw);
+        if self.hovered == Some(rec.id) {
+            let aside = EDGE + if d[PIN_AT] != 0 { PIN + EDGE } else { 0.0 };
+            let at = Rect::new(if mine { bx - BUTTON - aside } else { bx + bw + aside }, last - BUTTON / 2.0, BUTTON, BUTTON);
+            sink.image(at, "public/icons/smile.svg");
+            self.buttons.borrow_mut().insert(rec.id, at);
+        }
         if d[PIN_AT] != 0 {
             let at = if mine { x - PIN - 4.0 } else { x + w + 4.0 };
             sink.image(Rect::new(at, y + rise + (h - PIN) * 0.5, PIN, PIN), "public/icons/pin.svg");
@@ -217,8 +265,12 @@ impl ItemPainter for Style {
     }
 
     fn hit(&self, _: Rect, rec: &Record<'_>, _: &Lines, x: f32, y: f32) -> u32 {
-        let inside = self.shown.borrow().get(&rec.id).is_some_and(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-        u32::from(inside && self.pictures.get(&rec.id).is_some_and(|p| !p.full))
+        let over = |shapes: &RefCell<HashMap<u64, Rect>>| shapes.borrow().get(&rec.id).is_some_and(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+        if over(&self.shown) && self.pictures.get(&rec.id).is_some_and(|p| !p.full) {
+            1
+        } else {
+            2 * u32::from(self.hovered == Some(rec.id) && over(&self.buttons))
+        }
     }
 
     fn skeleton(&self, sink: &mut dyn PaintSink, r: Rect, _: Option<&Record<'_>>) {

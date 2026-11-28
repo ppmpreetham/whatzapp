@@ -3,6 +3,7 @@ mod history;
 mod identity;
 mod live;
 mod pull;
+mod react;
 mod receipts;
 mod send;
 
@@ -96,6 +97,7 @@ async fn handle(client: Arc<Client>, out: Outgoing) {
     match out {
         Outgoing::Text { chat, text, id } => send::deliver(&client, chat, text, id).await,
         Outgoing::Older { chat, loaded } => send::older(&client, chat, loaded).await,
+        Outgoing::React { chat, id, mine, emoji } => send::react(&client, chat, id, mine, emoji).await,
         Outgoing::Download { chat, id } => pull::image(&client, chat, id).await,
         Outgoing::Avatars(chats) => {
             for chat in chats {

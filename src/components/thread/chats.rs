@@ -4,7 +4,7 @@ use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, VecSource};
 
 use super::image::arrived;
-use super::rows::{append, mark, new_thread, prepend, Thread};
+use super::rows::{append, mark, new_thread, prepend, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::model::{Row, State};
 use crate::components::sidebar::{self, Sidebar};
@@ -148,6 +148,16 @@ pub fn arrive(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, path: String
     if let Some((thread, record)) = found {
         thread.update(cx, |state, cx| {
             arrived(state, record, path);
+            cx.notify();
+        });
+    }
+}
+
+pub fn tally(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, counts: Vec<(String, u32)>) {
+    let found = chats.list.iter().find(|c| c.jid == jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
+    if let Some((thread, record)) = found {
+        thread.update(cx, |state, cx| {
+            tallied(state, record, counts);
             cx.notify();
         });
     }

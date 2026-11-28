@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use rusqlite::{params, Connection};
 
 use crate::backend::event::Event;
@@ -9,15 +11,38 @@ const RECENT: u32 = 100;
 pub const PAGE: u32 = 50;
 const OPEN: usize = 30;
 const ROWS: &str = "SELECT mine, text, id, ts, pin, state, kind, w, h, hash, cached FROM (SELECT seq, mine, text, id, ts, pin, state, kind, w, h, hash, EXISTS(SELECT 1 FROM thumbs WHERE thumbs.hash = messages.hash) AS cached FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
+const TALLY: &str = "SELECT emoji, COUNT(*) FROM reactions WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2 GROUP BY emoji ORDER BY COUNT(*) DESC, emoji";
+const TALLIES: &str = "SELECT id, emoji, COUNT(*) FROM reactions WHERE chat = ?1 GROUP BY id, emoji ORDER BY COUNT(*) DESC, emoji";
 const OLDEST: &str = "SELECT id, mine, ts FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id <> '' AND ts > 0 ORDER BY ts, seq LIMIT 1";
 
 fn rows(db: &Connection, chat: i64, limit: u32, skip: usize) -> rusqlite::Result<Vec<Row>> {
     let mut page = db.prepare(ROWS)?;
-    let rows = page.query_map(params![chat, limit, skip as i64], |r| {
-        let media = Media { kind: r.get(6)?, w: r.get(7)?, h: r.get(8)?, hash: r.get(9)?, cached: r.get(10)?, ..Media::default() };
-        Ok(Row { mine: r.get(0)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, media: (media.kind != 0).then_some(media), state: State::from_repr(r.get(5)?).unwrap_or_default() })
-    })?;
-    rows.collect()
+    let mut rows = page
+        .query_map(params![chat, limit, skip as i64], |r| {
+            let media = Media { kind: r.get(6)?, w: r.get(7)?, h: r.get(8)?, hash: r.get(9)?, cached: r.get(10)?, ..Media::default() };
+            Ok(Row { mine: r.get(0)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, media: (media.kind != 0).then_some(media), state: State::from_repr(r.get(5)?).unwrap_or_default(), ..Row::default() })
+        })?
+        .collect::<rusqlite::Result<Vec<Row>>>()?;
+    let mut tallies: HashMap<String, Vec<(String, u32)>> = HashMap::new();
+    for found in db.prepare(TALLIES)?.query_map([chat], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, u32>(2)?)))? {
+        let (id, emoji, count) = found?;
+        tallies.entry(id).or_default().push((emoji, count));
+    }
+    rows.iter_mut().for_each(|row| row.reactions = tallies.remove(&row.id).unwrap_or_default());
+    Ok(rows)
+}
+
+pub fn reacted(jid: &str, id: &str) -> Option<String> {
+    let sql = "SELECT emoji FROM reactions WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2 AND by = 'me'";
+    chats().ok()?.query_row(sql, params![jid, id], |r| r.get(0)).ok()
+}
+
+pub fn tally(jid: &str, id: &str) -> Vec<(String, u32)> {
+    let count = |db: Connection| {
+        let mut found = db.prepare(TALLY)?;
+        found.query_map(params![jid, id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    };
+    chats().and_then(count).unwrap_or_default()
 }
 
 fn read() -> rusqlite::Result<Vec<Event>> {

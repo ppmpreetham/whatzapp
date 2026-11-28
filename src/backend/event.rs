@@ -16,6 +16,8 @@ pub enum Event {
     Avatar { chat: String, path: String },
     Me(String),
     Image { chat: String, id: String, path: String },
+    Reaction { chat: String, id: String, by: String, emoji: String },
+    Tally { chat: String, id: String, counts: Vec<(String, u32)> },
     Chat { chat: String, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool> },
     Unread(String),
     Pin { chat: String, id: String, on: bool },
@@ -30,6 +32,7 @@ pub enum Outgoing {
     Older { chat: String, loaded: usize },
     Avatars(Vec<String>),
     Download { chat: String, id: String },
+    React { chat: String, id: String, mine: bool, emoji: String },
 }
 
 static SINK: OnceLock<UnboundedSender<Event>> = OnceLock::new();
@@ -49,7 +52,7 @@ fn since_epoch() -> std::time::Duration {
 
 pub fn send(chat: &str, text: &str) {
     let id = format!("3EB0{:018X}", since_epoch().as_nanos());
-    let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::Pending };
+    let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::Pending, ..Row::default() };
     emit(Event::Message { chat: chat.into(), name: String::new(), row });
     queue(Outgoing::Text { chat: chat.into(), text: text.into(), id });
 }
@@ -62,6 +65,10 @@ pub fn read(chat: &str) {
     let mut event = Event::Chat { chat: chat.into(), unread: Some(0), archived: None, pinned: None };
     crate::storage::messages::save(std::slice::from_mut(&mut event));
     emit(event);
+}
+
+pub fn react(chat: &str, id: &str, mine: bool, emoji: &str) {
+    queue(Outgoing::React { chat: chat.into(), id: id.into(), mine, emoji: emoji.into() });
 }
 
 pub fn download(chat: &str, id: &str) {
