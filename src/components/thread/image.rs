@@ -1,6 +1,6 @@
 use blenderui::vlist::{ItemSource, List, VecSource};
 
-use super::style::Style;
+use super::style::{now_ms, Style};
 use crate::backend::event;
 use crate::backend::media::{Media, IMAGE};
 use crate::storage::media::{full, thumb};
@@ -17,6 +17,7 @@ pub struct Picture {
     pub h: f32,
     pub full: bool,
     pub loading: bool,
+    pub done: u32,
 }
 
 pub fn picture(media: Option<&Media>, id: &str) -> Option<Picture> {
@@ -24,7 +25,7 @@ pub fn picture(media: Option<&Media>, id: &str) -> Option<Picture> {
     let h = if media.w * media.h == 0 { WIDE } else { (WIDE * media.h as f32 / media.w as f32).min(TALL) };
     let sharp = full(&media.hash);
     let path = sharp.clone().or_else(|| media.cached.then(|| thumb(&media.hash)).flatten()).unwrap_or_default();
-    Some(Picture { id: id.into(), path, w: WIDE, h, full: sharp.is_some(), loading: false })
+    Some(Picture { id: id.into(), path, w: WIDE, h, full: sharp.is_some(), loading: false, done: 0 })
 }
 
 pub fn download(i: usize, list: &mut List<VecSource, Style>, jid: &str) {
@@ -38,6 +39,7 @@ pub fn download(i: usize, list: &mut List<VecSource, Style>, jid: &str) {
 pub fn arrived(list: &mut List<VecSource, Style>, record: u64, path: String) {
     if let Some(p) = list.style.pictures.get_mut(&record) {
         p.loading = false;
+        p.done = now_ms();
         p.full = !path.is_empty();
         if p.full {
             p.path = path;

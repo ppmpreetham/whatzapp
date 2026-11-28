@@ -1,4 +1,6 @@
+use blenderui::motion::use_motion_value;
 use blenderui::prelude::*;
+use blenderui::vars;
 use blenderui::vlist::variable_list;
 
 use crate::backend::event;
@@ -9,6 +11,8 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
     let open = use_signal(None::<Anchor>);
     let hitting = jid.clone();
+    let beat = use_motion_value(0.0);
+    let _ = beat.get();
     use_effect!(move || open.set(None), [chat]);
 
     rsx! {
@@ -18,7 +22,10 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize) {
                     .on_item_click(select)
                     .on_item_hit(move |i, part, list| if let Some(jid) = &hitting {
                         match part {
-                            1 => download(i, list, jid),
+                            1 => {
+                                download(i, list, jid);
+                                beat.animate(beat.get() + 1.0, vars! { duration: 6.0, ease: "none" });
+                            }
                             2 => open.set(anchor(i, list, jid)),
                             _ => {}
                         }

@@ -33,6 +33,7 @@ const EDGE: f32 = 6.0;
 const PIN: f32 = 16.0;
 const COMPOSER: f32 = 64.0;
 const POP_MS: f32 = 200.0;
+const FADE_MS: f32 = 300.0;
 
 pub(super) const MINE: u16 = 1;
 pub(super) const BASE: u64 = 1 << 32;
@@ -119,6 +120,15 @@ impl Style {
 
     fn toggle(&mut self, id: Option<u64>) {
         self.selected = if self.selected == id { None } else { id };
+    }
+
+    fn veil(p: &Picture) -> f32 {
+        let now = now_ms();
+        if p.loading {
+            0.5 + 0.2 * (now as f32 / 220.0).sin()
+        } else {
+            0.5 * (1.0 - ease_out(now.saturating_sub(p.done) as f32 / FADE_MS, 3)) * f32::from(u8::from(p.done != 0))
+        }
     }
 
     fn pull(&self, sink: &mut dyn PaintSink, at: Rect, loading: bool) {
@@ -229,6 +239,7 @@ impl ItemPainter for Style {
             } else {
                 sink.image(at, &p.path);
             }
+            sink.round(at, 8.0, fill.opacity(Self::veil(p)));
             sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
             if !p.full {
                 self.pull(sink, at, p.loading);
