@@ -1,5 +1,3 @@
-use std::rc::Rc;
-
 use blenderui::motion::use_motion_value;
 use blenderui::prelude::*;
 use blenderui::vars;
@@ -54,7 +52,7 @@ pub fn anchor(item: usize, list: &List<VecSource, Style>, jid: &str) -> Option<A
     Some(Anchor { spots: list.style.buttons(), record, jid: jid.into(), id, mine: list.source.get(item)?.sender == MINE })
 }
 
-fn pick(open: Signal<Option<Anchor>>, emoji: &str) {
+pub fn choose(open: Signal<Option<Anchor>>, emoji: &str) {
     if let Some(at) = open.get() {
         event::react(&at.jid, &at.id, at.mine, emoji);
     }
@@ -74,14 +72,13 @@ pub fn Dock(open: Signal<Option<Anchor>>) {
     let more = use_signal(false);
     let group = use_signal(None::<Group>);
     let query = use_signal(String::new());
-    let choose: Pick = Rc::new(move |emoji, _| pick(open, emoji));
     let size = |i: usize| if near.get() == Some(i) { 1.833 } else if shrunk.get() { 0.833 } else { 1.0 };
     let shift = |i: usize| near.get().map_or(0.0, |h| if i < h { -(4.333 + 8.667 * i as f32) } else if i == h { -20.0 + 8.0 * (LAST - i) as f32 } else { 4.333 + 8.667 * (LAST - i) as f32 });
 
     rsx! {
         <div class="absolute inset-0 z-10" onClick={move |_, _, _| open.set(None)}>
             <div class={if more.get() { "absolute" } else { "absolute h-0 overflow-hidden" }} style={format!("left:{sheet_left}px;top:{sheet_top}px")} onClick={move |_, _, cx| cx.stop_propagation()}>
-                <Picker pick={choose.clone()} group={group} query={query} field={SharedString::from("react")} />
+                <Picker pick={Pick::React(open)} group={group} query={query} field={SharedString::from("react")} />
             </div>
             {match more.get() {
                 true => rsx! { <div /> },
@@ -98,7 +95,7 @@ pub fn Dock(open: Signal<Option<Anchor>>) {
                         <motion.div class="relative size-9 shrink-0 origin-bottom cursor-pointer"
                             animate={{ scale: size(i) / PEAK, x: shift(i), transition: { type: "spring", stiffness: 520, damping: 28 } }}
                             onMouseEnter={move |_, _, _| near.set(Some(i))}
-                            onClick={move |_, _, _| pick(open, emoji)}>
+                            onClick={move |_, _, _| choose(open, emoji)}>
                             <div class="absolute flex items-center justify-center leading-none" style={format!("left:{}px;top:{}px;width:{GLYPH_BOX}px;height:{GLYPH_BOX}px;font-size:{FONT}px", (CELL - GLYPH_BOX) / 2.0, CELL - GLYPH_BOX)}>{emoji}</div>
                         </motion.div>
                     }}

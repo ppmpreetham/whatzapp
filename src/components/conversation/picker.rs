@@ -1,15 +1,31 @@
-use std::rc::Rc;
-
 use blenderui::prelude::*;
 use emojis::{Emoji, EmojiVersion, Group, SkinTone};
 
-pub type Pick = Rc<dyn Fn(&'static str, &mut blenderui::Window)>;
+use crate::components::thread::{choose, Anchor};
+
+#[derive(Clone, Copy)]
+pub enum Pick {
+    Draft(Signal<String>),
+    React(Signal<Option<Anchor>>),
+}
+
+impl Pick {
+    fn run(self, emoji: &'static str, w: &mut blenderui::Window) {
+        match self {
+            Self::Draft(draft) => {
+                draft.set(format!("{}{emoji}", draft.get()));
+                w.focus_input("composer");
+            }
+            Self::React(open) => choose(open, emoji),
+        }
+    }
+}
 
 const NEWEST: EmojiVersion = EmojiVersion::new(15, 0);
 const COLUMNS: usize = 8;
 const CELL: f32 = 36.0;
 
-fn matching(group: Option<Group>, query: &str) -> Rc<[&'static str]> {
+fn matching(group: Option<Group>, query: &str) -> Vec<&'static str> {
     let query = query.trim().to_lowercase();
     emojis::iter()
         .filter(|e| e.emoji_version() <= NEWEST && e.skin_tone().is_none_or(|t| t == SkinTone::Default))
@@ -42,11 +58,11 @@ pub fn Picker(pick: Pick, group: Signal<Option<Group>>, query: Signal<String>, f
                 _ => rsx! {
                     {uniform_list(grid, rows, move |range, _, _| {
                         range.map(|row| {
-                            let cells: Vec<(&str, Pick)> = shown[row * COLUMNS..((row + 1) * COLUMNS).min(shown.len())].iter().map(|&e| (e, pick.clone())).collect();
+                            let cells = &shown[row * COLUMNS..((row + 1) * COLUMNS).min(shown.len())];
                             rsx! {
                                 <div class="flex">
-                                    {for (emoji, pick) in cells {
-                                        <div class="size-9 shrink-0 rounded-md flex items-center justify-center text-xl cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| pick(emoji, w)}>
+                                    {for &emoji in cells {
+                                        <div class="size-9 shrink-0 rounded-md flex items-center justify-center text-xl cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| pick.run(emoji, w)}>
                                             {emoji}
                                         </div>
                                     }}

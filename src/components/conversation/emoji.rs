@@ -1,5 +1,3 @@
-use std::rc::Rc;
-
 use blenderui::prelude::*;
 use emojis::Group;
 
@@ -10,10 +8,6 @@ pub fn Emoji(draft: Signal<String>) {
     let open = use_signal(false);
     let group = use_signal(None::<Group>);
     let query = use_signal(String::new());
-    let pick: Pick = Rc::new(move |emoji, w| {
-        draft.set(format!("{}{emoji}", draft.get()));
-        w.focus_input("composer");
-    });
 
     rsx! {
         <div class="relative shrink-0">
@@ -21,7 +15,7 @@ pub fn Emoji(draft: Signal<String>) {
                 <img src="public/icons/smile.svg" width="22" height="22" />
             </div>
             <div class={if open.get() { "absolute bottom-12 left-0 z-10" } else { "absolute h-0 overflow-hidden" }}>
-                <Picker pick={pick.clone()} group={group} query={query} field={SharedString::from("emoji")} />
+                <Picker pick={Pick::Draft(draft)} group={group} query={query} field={SharedString::from("emoji")} />
             </div>
         </div>
     }
