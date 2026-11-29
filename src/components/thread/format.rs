@@ -114,7 +114,7 @@ pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x
     cuts.retain(|c| (from..=to).contains(c));
     cuts.sort_unstable();
     cuts.dedup();
-    let show = crate::prefs::marks();
+    let show = crate::prefs::MARKS.get();
     let mut x = x;
     for pair in cuts.windows(2) {
         let (a, b) = (pair[0], pair[1]);

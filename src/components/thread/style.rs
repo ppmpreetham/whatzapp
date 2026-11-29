@@ -14,6 +14,7 @@ use super::embed::{Embed, CARD};
 use super::format;
 use super::image::{Picture, INSET, UNDER};
 use crate::backend::model::State;
+use crate::prefs;
 use crate::theme;
 
 const FONT: f32 = 14.0;
@@ -126,6 +127,10 @@ impl Style {
         self.selected = if self.selected == id { None } else { id };
     }
 
+    fn card(&self, rec: &Record<'_>) -> Option<&Embed> {
+        self.embeds.get(&rec.id).filter(|_| prefs::LINKS.get() && (rec.sender == MINE || prefs::OTHERS.get()))
+    }
+
     fn veil(p: &Picture) -> f32 {
         let now = now_ms();
         if p.loading {
@@ -171,7 +176,7 @@ impl Style {
     }
 
     fn above(&self, rec: &Record<'_>) -> f32 {
-        self.pictures.get(&rec.id).map(|p| p.h).or_else(|| self.embeds.get(&rec.id).map(Embed::height)).map_or(0.0, |h| h + INSET - PAD_Y + UNDER)
+        self.pictures.get(&rec.id).map(|p| p.h).or_else(|| self.card(rec).map(Embed::height)).map_or(0.0, |h| h + INSET - PAD_Y + UNDER)
     }
 
     const fn selected(&self) -> Option<u64> {
@@ -220,7 +225,7 @@ impl ItemPainter for Style {
         };
         let stamp_w = if stamp.is_empty() { 0.0 } else { sink.text_width(stamp, SMALL) };
         let room = if stamp.is_empty() { 0.0 } else { stamp_w + STAMP_GAP } + if ticked { TICKS } else { 0.0 };
-        let (w, h) = ((widest + 2.0 * PAD_X + room).max(picture.map_or(0.0, |p| p.w + 2.0 * INSET)).max(self.embeds.get(&rec.id).map_or(0.0, |_| CARD + 2.0 * INSET)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above);
+        let (w, h) = ((widest + 2.0 * PAD_X + room).max(picture.map_or(0.0, |p| p.w + 2.0 * INSET)).max(self.card(rec).map_or(0.0, |_| CARD + 2.0 * INSET)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above);
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE };
         let y = r.y + gap(rec) * 0.5;
 
@@ -249,7 +254,7 @@ impl ItemPainter for Style {
                 self.pull(sink, at, p.loading);
             }
             self.shown.borrow_mut().insert(rec.id, at);
-        } else if let Some(e) = self.embeds.get(&rec.id) {
+        } else if let Some(e) = self.card(rec) {
             let at = Rect::new(bx + INSET * scale, by + INSET * scale, bw - 2.0 * INSET * scale, e.height() * scale);
             e.draw(sink, at, scale, ink, self.muted);
             sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);

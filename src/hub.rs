@@ -25,8 +25,8 @@ pub struct Hub {
     pub shift: Signal<bool>,
     pub burst: MotionValue,
     pub settings: Signal<bool>,
-    pub marks: Signal<bool>,
     pub embed: Signal<Embed>,
+    pub prefs: Signal<u32>,
     pub fonts: Signal<HashMap<String, Phase>>,
 }
 
@@ -47,8 +47,8 @@ impl Hub {
             shift: use_signal(false),
             burst: use_motion_value(0.0),
             settings: use_signal(false),
-            marks: use_signal(prefs::marks()),
             embed: use_signal(prefs::embed()),
+            prefs: use_signal(0),
             fonts: use_signal(fonts::phases()),
         }
     }

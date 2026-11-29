@@ -2,8 +2,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::storage;
 
-const UNKNOWN: u8 = 2;
-static MARKS: AtomicU8 = AtomicU8::new(UNKNOWN);
+const UNKNOWN: u8 = u8::MAX;
 static EMBED: AtomicU8 = AtomicU8::new(UNKNOWN);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -12,27 +11,52 @@ pub enum Embed {
     Top,
 }
 
-pub fn marks() -> bool {
-    match MARKS.load(Ordering::Relaxed) {
-        UNKNOWN => {
-            let on = storage::root().join("marks").exists();
-            MARKS.store(u8::from(on), Ordering::Relaxed);
-            on
+pub struct Flag {
+    name: &'static str,
+    pub label: &'static str,
+    pub hint: &'static str,
+    default: bool,
+    parent: Option<&'static Flag>,
+    cell: AtomicU8,
+}
+
+impl Flag {
+    const fn new(name: &'static str, label: &'static str, hint: &'static str, default: bool, parent: Option<&'static Flag>) -> Self {
+        Self { name, label, hint, default, parent, cell: AtomicU8::new(UNKNOWN) }
+    }
+
+    pub fn get(&self) -> bool {
+        match self.cell.load(Ordering::Relaxed) {
+            UNKNOWN => {
+                let on = std::fs::read_to_string(storage::root().join(self.name)).map_or(self.default, |text| text.trim() != "0");
+                self.cell.store(u8::from(on), Ordering::Relaxed);
+                on
+            }
+            value => value == 1,
         }
-        value => value == 1,
+    }
+
+    pub fn locked(&self) -> bool {
+        self.parent.is_some_and(|parent| !parent.get())
+    }
+
+    pub fn flip(&self) {
+        let on = !self.get();
+        self.cell.store(u8::from(on), Ordering::Relaxed);
+        let _ = std::fs::write(storage::root().join(self.name), if on { "1" } else { "0" });
     }
 }
 
-pub fn set_marks(on: bool) {
-    MARKS.store(u8::from(on), Ordering::Relaxed);
-    let file = storage::root().join("marks");
-    let _ = if on { std::fs::write(file, "") } else { std::fs::remove_file(file) };
-}
+pub static MARKS: Flag = Flag::new("marks", "Show formatting marks", "Keep the *, _, ~ and ` characters visible around styled text.", false, None);
+pub static LINKS: Flag = Flag::new("links", "Show link previews", "Show a card with a link's title and picture when its message has one.", true, None);
+pub static OTHERS: Flag = Flag::new("others", "Show previews for links I didn't send", "Also show cards for links other people sent you.", true, Some(&LINKS));
+
+pub static ALL: [&Flag; 3] = [&MARKS, &LINKS, &OTHERS];
 
 pub fn embed() -> Embed {
     match EMBED.load(Ordering::Relaxed) {
         UNKNOWN => {
-            let top = storage::root().join("embed").exists();
+            let top = std::fs::read_to_string(storage::root().join("embed")).is_ok_and(|text| text.trim() == "top");
             EMBED.store(u8::from(top), Ordering::Relaxed);
             if top { Embed::Top } else { Embed::Side }
         }
@@ -42,8 +66,6 @@ pub fn embed() -> Embed {
 }
 
 pub fn set_embed(kind: Embed) {
-    let top = kind == Embed::Top;
-    EMBED.store(u8::from(top), Ordering::Relaxed);
-    let file = storage::root().join("embed");
-    let _ = if top { std::fs::write(file, "") } else { std::fs::remove_file(file) };
+    EMBED.store(kind as u8, Ordering::Relaxed);
+    let _ = std::fs::write(storage::root().join("embed"), if kind == Embed::Top { "top" } else { "side" });
 }
