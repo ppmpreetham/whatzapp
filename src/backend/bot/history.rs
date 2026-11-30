@@ -5,7 +5,7 @@ use std::time::Duration;
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::events::Event as Wa;
 
-use super::identity::{canon, junk};
+use super::identity::{canon, junk, normalize};
 use super::live::pin;
 use super::react::{listed, reaction, tallies, who};
 use crate::backend::event::{emit, since_epoch, Event};
@@ -76,6 +76,9 @@ pub async fn sync(event: &Wa, client: &Client) {
     let pushnames = sync.get().into_iter().flat_map(|h| &h.pushnames).filter_map(|p| Some(Event::Name { chat: p.id.clone()?, name: p.pushname.clone()?, saved: false }));
     events.extend(pushnames);
     for event in &mut events {
+        if let Event::Message { row, .. } = event {
+            normalize(client, row).await;
+        }
         if let Event::Message { chat, .. } | Event::Pin { chat, .. } | Event::Name { chat, .. } | Event::Chat { chat, .. } | Event::Reaction { chat, .. } = event {
             *chat = canon(client, chat).await;
         }

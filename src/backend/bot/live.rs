@@ -1,6 +1,6 @@
 use whatsapp_rust::prelude::*;
 
-use super::identity::{canon, junk};
+use super::identity::{canon, junk, normalize};
 use super::publish;
 use super::react::{apply, reaction};
 use crate::backend::event::Event;
@@ -34,7 +34,10 @@ pub async fn incoming(ctx: &MessageContext) {
     let by = if source.is_from_me { "me".into() } else { source.sender.to_string() };
     if let Some(event) = reaction(&ctx.message, &chat, &by) {
         apply(event);
-    } else if let Some(event) = content(&ctx.message).map(message).or_else(|| pin(&ctx.message, &chat)) {
+    } else if let Some(mut event) = content(&ctx.message).map(message).or_else(|| pin(&ctx.message, &chat)) {
+        if let Event::Message { row, .. } = &mut event {
+            normalize(&ctx.client, row).await;
+        }
         let unread = !source.is_from_me && matches!(event, Event::Message { .. });
         publish(event);
         if unread {

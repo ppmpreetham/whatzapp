@@ -269,7 +269,7 @@ impl ItemPainter for Style {
         }
         let mut hot = Vec::new();
         if let (Some(who), true, true) = (self.names.get(&rec.id), d[TAIL_AT] != 0, prefs::PEOPLE.get()) {
-            let at = Rect::new(r.x + SIDE, by + bh - PERSON, PERSON, PERSON);
+            let at = Rect::new(r.x + SIDE, by + bh - (PAD_Y + LINE / 2.0) * scale - PERSON / 2.0, PERSON, PERSON);
             avatars::face(&who.from, |path| face::draw(sink, at, &who.name, path, INITIAL));
         }
         if let Some(p) = picture {

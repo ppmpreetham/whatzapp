@@ -4,7 +4,6 @@ use std::sync::Mutex;
 use crate::utils;
 
 static NAMES: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
-const SHORTEST: usize = 6;
 
 pub fn learn(jid: &str, name: &str) {
     let user = utils::user(jid);
@@ -15,24 +14,17 @@ pub fn learn(jid: &str, name: &str) {
 
 pub fn resolve(text: &str) -> (String, Vec<(usize, usize)>) {
     let names = NAMES.lock();
-    let (mut out, mut tags, mut rest) = (String::with_capacity(text.len()), Vec::new(), text);
-    while let Some(at) = rest.find('@') {
-        let digits = rest[at + 1..].chars().take_while(char::is_ascii_digit).count();
-        out.push_str(&rest[..at]);
-        if digits >= SHORTEST {
-            let user = &rest[at + 1..at + 1 + digits];
-            let start = out.len();
-            out.push('@');
-            out.push_str(names.as_ref().ok().and_then(|n| n.get(user)).map_or(user, String::as_str));
-            tags.push((start, out.len()));
-            rest = &rest[at + 1 + digits..];
-        } else {
-            out.push('@');
-            rest = &rest[at + 1..];
-        }
+    let (mut out, mut marks, mut at) = (String::with_capacity(text.len()), Vec::new(), 0);
+    for r in utils::tags(text) {
+        out.push_str(&text[at..r.start - 1]);
+        let (start, user) = (out.len(), &text[r.start..r.end]);
+        out.push('@');
+        out.push_str(names.as_ref().ok().and_then(|n| n.get(user)).map_or(user, String::as_str));
+        marks.push((start, out.len()));
+        at = r.end;
     }
-    out.push_str(rest);
-    (out, tags)
+    out.push_str(&text[at..]);
+    (out, marks)
 }
 
 #[cfg(test)]

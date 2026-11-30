@@ -1,5 +1,8 @@
 use whatsapp_rust::prelude::*;
 
+use crate::backend::model::Row;
+use crate::utils;
+
 pub fn junk(chat: &str) -> bool {
     chat.ends_with("@broadcast") || chat.ends_with("@newsletter")
 }
@@ -10,4 +13,14 @@ pub async fn canon(client: &Client, chat: &str) -> String {
         Err(_) => None,
     };
     mapped.map_or_else(|| chat.into(), |entry| format!("{}@s.whatsapp.net", entry.phone_number))
+}
+
+pub async fn normalize(client: &Client, row: &mut Row) {
+    row.from = canon(client, &row.from).await;
+    let mut numbers = Vec::new();
+    for r in utils::tags(&row.text) {
+        let jid = canon(client, &format!("{}@lid", &row.text[r.start..r.end])).await;
+        numbers.push(utils::user(&jid).into());
+    }
+    row.text = utils::retag(&row.text, numbers);
 }
