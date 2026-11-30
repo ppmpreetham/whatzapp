@@ -4,6 +4,8 @@ pub mod event;
 pub mod init;
 pub mod link;
 pub mod lottie;
+pub mod attachment;
+pub mod dialog;
 mod journal;
 pub mod kind;
 pub mod media;

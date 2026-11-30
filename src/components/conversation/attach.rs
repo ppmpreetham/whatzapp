@@ -1,5 +1,6 @@
 use blenderui::prelude::*;
 
+use crate::backend::dialog;
 use crate::backend::kind::Kind;
 
 const ITEMS: [(Kind, &str); 6] = [(Kind::Poll, "poll"), (Kind::Contact, "contact"), (Kind::Document, "document"), (Kind::Image, "photo"), (Kind::Video, "video"), (Kind::Audio, "audio")];
@@ -17,7 +18,13 @@ pub fn Attach() {
                 true => rsx! {
                     <div class="absolute bottom-12 z-10 w-[266px] grid grid-cols-3 gap-1 p-2 rounded-[17px] border bg-[color:var(--wz-surface)]" style="left:-113px;border-color:var(--wz-border)">
                         {for (kind, icon) in ITEMS {
-                            <div class="w-20 h-20 flex flex-col items-center justify-center gap-2 rounded-lg cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| { open.set(false); w.repaint(); }}>
+                            <div class="w-20 h-20 flex flex-col items-center justify-center gap-2 rounded-lg cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| {
+                                open.set(false);
+                                if kind == Kind::Document {
+                                    dialog::pick();
+                                }
+                                w.repaint();
+                            }}>
                                 <img src={format!("public/icons/{icon}.svg")} width="26" height="26" />
                                 <span class="text-xs text-[color:var(--wz-muted)]">{kind.to_string()}</span>
                             </div>

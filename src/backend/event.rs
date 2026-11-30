@@ -25,6 +25,7 @@ pub enum Event {
     Sync(u32),
     Older { chat: String, rows: Vec<Row>, loaded: usize },
     Backfilled(String),
+    Picked(String),
     Pack { id: String, ok: bool },
     Vote { chat: String, poll: String, voter: String, ts: u64, payload: Vec<u8>, iv: Vec<u8> },
     Votes { chat: String, id: String, votes: Vec<Vec<String>> },
@@ -38,6 +39,7 @@ pub enum Outgoing {
     Download { chat: String, id: String },
     React { chat: String, id: String, mine: bool, emoji: String },
     Vote { chat: String, id: String, picked: Vec<String> },
+    File { chat: String, path: String, caption: String, id: String },
 }
 
 static SINK: OnceLock<UnboundedSender<Event>> = OnceLock::new();
@@ -78,6 +80,11 @@ pub fn react(chat: &str, id: &str, mine: bool, emoji: &str) {
 
 pub fn download(chat: &str, id: &str) {
     queue(Outgoing::Download { chat: chat.into(), id: id.into() });
+}
+
+pub fn file(chat: &str, path: &str, caption: &str) {
+    let id = format!("3EB0{:018X}", since_epoch().as_nanos());
+    queue(Outgoing::File { chat: chat.into(), path: path.into(), caption: caption.into(), id });
 }
 
 pub fn vote(chat: &str, id: &str, picked: Vec<String>) {

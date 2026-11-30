@@ -1,20 +1,30 @@
 use blenderui::prelude::*;
 use emojis::{Emoji, EmojiVersion, Group, SkinTone};
 
+use crate::backend::attachment::Attachment;
 use crate::components::thread::{choose, Anchor};
 
 #[derive(Clone, Copy)]
 pub enum Pick {
-    Draft(Signal<String>),
+    Draft(Signal<String>, &'static str),
+    Caption(Signal<Vec<Attachment>>, usize),
     React(Signal<Option<Anchor>>),
 }
 
 impl Pick {
     fn run(self, emoji: &'static str, w: &mut blenderui::Window) {
         match self {
-            Self::Draft(draft) => {
+            Self::Draft(draft, input) => {
                 draft.set(format!("{}{emoji}", draft.get()));
-                w.focus_input("composer");
+                w.focus_input(input);
+            }
+            Self::Caption(files, at) => {
+                files.update(|all| {
+                    if let Some(file) = all.get_mut(at) {
+                        file.caption.push_str(emoji);
+                    }
+                });
+                w.focus_input("caption");
             }
             Self::React(open) => choose(open, emoji),
         }

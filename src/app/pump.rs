@@ -1,5 +1,6 @@
 use blenderui::{vars, UiSender};
 
+use crate::backend::attachment::Attachment;
 use crate::backend::event::{self, Event};
 use crate::backend::init;
 use crate::backend::session::Session;
@@ -33,6 +34,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Me(path) => hub.me.set(path),
         Event::Votes { chat, id, votes } => inbox.update(|c| ballots(c, cx, &chat, &id, votes)),
         Event::Vote { .. } => {}
+        Event::Picked(path) => hub.upload.update(|files| files.push(Attachment::open(path))),
         Event::Pack { id, ok } => crate::icons::finish(hub, cx, &id, ok),
         Event::Tally { chat, id, counts } => inbox.update(|c| tally(c, cx, &chat, &id, counts)),
         Event::Reaction { .. } => {}

@@ -15,6 +15,7 @@ use composer::Composer;
 use feed::Feed;
 use header::Header;
 
+pub use emoji::Emoji;
 pub use find::Find;
 pub use shortcode::Shortcode;
 pub use picker::{Pick, Picker};

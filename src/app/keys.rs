@@ -36,8 +36,9 @@ pub fn handle(e: &KeyDownEvent, w: &mut blenderui::Window, cx: &mut blenderui::A
     if w.text_field_focused() && Nav::from_key(&e.keystroke.key).is_some() {
         cx.stop_propagation();
     }
-    if key == "escape" && (hub.settings.get() || hub.view.get().is_some()) {
+    if key == "escape" && (hub.settings.get() || hub.view.get().is_some() || !hub.upload.get().is_empty()) {
         hub.view.set(None);
+        hub.upload.set(Vec::new());
         hub.settings.set(false);
         w.repaint();
         cx.prevent_default();

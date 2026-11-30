@@ -1,4 +1,5 @@
 mod contacts;
+mod file;
 mod history;
 mod identity;
 mod live;
@@ -100,6 +101,7 @@ async fn handle(client: Arc<Client>, out: Outgoing) {
         Outgoing::Older { chat, loaded } => send::older(&client, chat, loaded).await,
         Outgoing::React { chat, id, mine, emoji } => send::react(&client, chat, id, mine, emoji).await,
         Outgoing::Download { chat, id } => pull::image(&client, chat, id).await,
+        Outgoing::File { chat, path, caption, id } => file::deliver(&client, chat, path, caption, id).await,
         Outgoing::Vote { chat, id, picked } => vote::send(&client, chat, id, picked).await,
         Outgoing::Avatars(chats) => {
             for chat in chats {

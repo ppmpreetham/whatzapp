@@ -1,0 +1,91 @@
+use blenderui::prelude::*;
+
+use super::conversation::{Emoji, Pick};
+use super::thread::label;
+use crate::backend::attachment::Attachment;
+use crate::backend::event::{self, since_epoch};
+use crate::backend::dialog;
+use crate::hub::Hub;
+use crate::{icons, theme, utils};
+
+fn send(hub: Hub) {
+    let jid = hub.inbox.with(|c| c.list.get(hub.selected.get()).map(|c| c.jid.clone()));
+    if let Some(jid) = jid {
+        for file in hub.upload.get() {
+            event::file(&jid, &file.path, file.caption.trim());
+        }
+    }
+    hub.upload.set(Vec::new());
+}
+
+#[component]
+pub fn Upload(hub: Hub, files: Vec<Attachment>) {
+    let at = use_signal(0usize);
+    let now = at.get().min(files.len() - 1);
+    let (file, ext) = (&files[now], utils::extension(&files[now].name));
+    let mime = utils::mime(&file.name);
+    let kind = if ext.is_empty() { "File".to_string() } else { format!("{ext} file") };
+    let details = format!("{} \u{00B7} {mime}", utils::size(file.size));
+    let modified = format!("Modified {}", label(file.modified, since_epoch().as_secs()));
+    let tiles: Vec<(usize, String)> = files.iter().enumerate().map(|(i, f)| (i, icons::path(&f.name))).collect();
+
+    rsx! {
+        <div class="absolute inset-0 z-30 flex flex-col bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style={theme::vars()}>
+            <div class="shrink-0 flex items-center h-14 px-4">
+                <div class="size-9 rounded-md flex items-center justify-center text-xl cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| { hub.upload.set(Vec::new()); w.repaint(); }}>"\u{00D7}"</div>
+                <span class="flex-1 text-center text-sm">{file.name.clone()}</span>
+                <div class="size-9" />
+            </div>
+            <div class="flex-1 min-h-0 flex items-center justify-center">
+                <div class="w-[420px] h-[260px] flex flex-col items-center justify-center gap-2 rounded-xl bg-[color:var(--wz-surface)]">
+                    <img src={icons::path(&file.name)} width="72" height="72" />
+                    <span class="pt-2 text-lg">{kind}</span>
+                    <span class="text-xs text-[color:var(--wz-muted)]">{details}</span>
+                    <span class="text-xs text-[color:var(--wz-muted)]">{modified}</span>
+                </div>
+            </div>
+            <div class="shrink-0 flex justify-center px-4 pb-4">
+                <label class="relative w-[560px] max-w-full flex items-center gap-2 min-h-10 pl-3.5 pr-1 rounded-lg bg-[color:var(--wz-surface)] focus-within:bg-[color:var(--wz-chip)]">
+                    <textarea id="caption" class="flex-1 min-w-0 py-2.5 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)] field-sizing-content max-h-32" rows="1" live="true" placeholder="Add a caption"
+                              value={file.caption.clone()}
+                              onInput={move |e| {
+                                  let v = e.value.replace('\t', "");
+                                  let entered = v.ends_with('\n') && !hub.shift.get();
+                                  hub.upload.update(|all| all[now].caption = if entered { v.trim_end().to_string() } else { v });
+                                  if entered {
+                                      send(hub);
+                                  }
+                              }} />
+                    <Emoji pick={Pick::Caption(hub.upload, now)} right={true} />
+                </label>
+            </div>
+            <div class="shrink-0 flex items-center justify-between h-20 px-6 border-t" style="border-color:var(--wz-border)">
+                <div class="size-12" />
+                <div class="flex items-center gap-2">
+                    {for (i, icon) in tiles {
+                        <div class="group relative size-14">
+                            <div class={if i == now { "size-14 rounded-lg flex items-center justify-center cursor-pointer border-2 border-[color:var(--wz-accent)]" } else { "size-14 rounded-lg flex items-center justify-center cursor-pointer border-2 border-transparent hover:bg-[color:var(--wz-chip)]" }}
+                                 onClick={move |_, w, _| { at.set(i); w.repaint(); }}>
+                                <img src={icon} width="28" height="28" />
+                            </div>
+                            <div class="absolute size-5 rounded-full flex items-center justify-center text-xs cursor-pointer border opacity-0 group-hover:opacity-100 bg-[color:var(--wz-surface)] hover:bg-[color:var(--wz-chip)]" style="top:-6px;right:-6px;border-color:var(--wz-border)"
+                                 onClick={move |_, w, cx| {
+                                     hub.upload.update(|all| {
+                                         all.remove(i);
+                                     });
+                                     cx.stop_propagation();
+                                     w.repaint();
+                                 }}>"\u{00D7}"</div>
+                        </div>
+                    }}
+                    <div class="size-14 rounded-lg flex items-center justify-center cursor-pointer border border-[color:var(--wz-border)] hover:bg-[color:var(--wz-chip)]" onClick={move |_, _, _| dialog::pick()}>
+                        <img src="public/icons/plus.svg" width="20" height="20" />
+                    </div>
+                </div>
+                <div class="size-12 rounded-full flex items-center justify-center cursor-pointer bg-[color:var(--wz-accent)]" onClick={move |_, w, _| { send(hub); w.repaint(); }}>
+                    <img src="public/icons/send-ready.svg" width="20" height="20" />
+                </div>
+            </div>
+        </div>
+    }
+}
