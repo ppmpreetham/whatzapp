@@ -4,7 +4,7 @@ use blenderui::motion::{use_motion_value, MotionValue};
 use blenderui::prelude::*;
 
 use crate::backend::session::Session;
-use crate::components::conversation::Find;
+use crate::components::conversation::{Find, Shortcode};
 use crate::components::sidebar::{filter, Sidebar, Tab};
 use crate::components::thread::Chats;
 use crate::fonts::{self, Phase};
@@ -22,6 +22,7 @@ pub struct Hub {
     pub selected: Signal<usize>,
     pub inbox: Signal<Chats>,
     pub find: Find,
+    pub shortcode: Shortcode,
     pub shift: Signal<bool>,
     pub burst: MotionValue,
     pub settings: Signal<bool>,
@@ -45,6 +46,7 @@ impl Hub {
             selected,
             inbox: use_signal(Chats::new(selected)),
             find: Find::create(),
+            shortcode: Shortcode::create(),
             shift: use_signal(false),
             burst: use_motion_value(0.0),
             settings: use_signal(false),

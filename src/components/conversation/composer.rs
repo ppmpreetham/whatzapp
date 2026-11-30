@@ -1,11 +1,12 @@
 use blenderui::prelude::*;
 
 use super::emoji::Emoji;
+use super::shortcode::{accept, Shortcode, Shortcodes};
 use crate::backend::event;
 use crate::components::thread::Chats;
 
 #[component]
-pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>) {
+pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Shortcode) {
     let draft = use_signal(String::new());
     let ready = draft.with(|d| !d.trim().is_empty());
 
@@ -20,13 +21,18 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>) {
 
     rsx! {
         <div class="absolute bottom-0 left-0 right-[10px] flex items-end gap-2 px-4 pt-2 pb-4">
+            <Shortcodes draft={draft} list={list} />
             <Emoji draft={draft} />
             <label class="flex-1 min-w-0 flex items-center min-h-10 px-3.5 rounded-[20px] bg-[color:var(--wz-surface)] text-[color:var(--wz-fg)] focus-within:bg-[color:var(--wz-chip)]">
                 <textarea id="composer" class="flex-1 min-w-0 py-2.5 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)] field-sizing-content max-h-32" rows="1" live="true" placeholder="Type a message"
                           value={draft.get()}
                           onInput={move |e| {
+                              list.at.set(0);
                               let v = e.value.replace('\t', "");
-                              if v.ends_with('\n') && !shift.get() {
+                              let entered = v.ends_with('\n') && !shift.get();
+                              if let Some(done) = (entered || e.value.contains('\t')).then(|| accept(v.trim_end(), list.at.get())).flatten() {
+                                  draft.set(done);
+                              } else if entered {
                                   draft.set(v.trim_end().to_string());
                                   send();
                               } else {

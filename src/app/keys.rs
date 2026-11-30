@@ -27,10 +27,15 @@ fn command(key: &str, control: bool, shift: bool, in_find: bool, find_open: bool
 pub fn handle(e: &KeyDownEvent, w: &mut blenderui::Window, cx: &mut blenderui::App, hub: &Hub) {
     let m = e.keystroke.modifiers;
     hub.shift.set(m.shift);
+    let key = e.keystroke.key.to_ascii_lowercase();
+    if w.focused_id() == Some("composer") && matches!(key.as_str(), "up" | "arrowup" | "down" | "arrowdown") && hub.shortcode.step(key.ends_with("up")) {
+        cx.prevent_default();
+        cx.stop_propagation();
+        return;
+    }
     if w.text_field_focused() && Nav::from_key(&e.keystroke.key).is_some() {
         cx.stop_propagation();
     }
-    let key = e.keystroke.key.to_ascii_lowercase();
     if key == "escape" && (hub.settings.get() || hub.view.get().is_some()) {
         hub.view.set(None);
         hub.settings.set(false);

@@ -25,10 +25,14 @@ const NEWEST: EmojiVersion = EmojiVersion::new(15, 0);
 const COLUMNS: usize = 8;
 const CELL: f32 = 36.0;
 
+pub(super) fn supported(e: &Emoji) -> bool {
+    e.emoji_version() <= NEWEST && e.skin_tone().is_none_or(|t| t == SkinTone::Default)
+}
+
 fn matching(group: Option<Group>, query: &str) -> Vec<&'static str> {
     let query = query.trim().to_lowercase();
     emojis::iter()
-        .filter(|e| e.emoji_version() <= NEWEST && e.skin_tone().is_none_or(|t| t == SkinTone::Default))
+        .filter(|e| supported(e))
         .filter(|e| if query.is_empty() { group.is_none_or(|g| e.group() == g) } else { e.name().contains(&query) || e.shortcodes().any(|s| s.contains(&query)) })
         .map(Emoji::as_str)
         .collect()
