@@ -1,6 +1,9 @@
-use blenderui::{vars, UiSender};
+use std::sync::Arc;
+
+use blenderui::{vars, Image, UiSender};
 
 use crate::backend::attachment::Attachment;
+use crate::backend::call::Side;
 use crate::backend::event::{self, Event};
 use crate::backend::init;
 use crate::backend::session::Session;
@@ -10,6 +13,7 @@ use crate::hub::Hub;
 
 pub fn start(ui: UiSender, hub: Hub) {
     let Some(mut events) = init::start() else { return };
+    ui.send(move |cx| super::phone::watch(cx, hub));
     std::thread::spawn(move || {
         while let Some(first) = events.blocking_recv() {
             let batch: Vec<Event> = std::iter::once(first).chain(std::iter::from_fn(|| events.try_recv().ok())).collect();
@@ -44,6 +48,17 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Older { chat, rows, loaded } => inbox.update(|c| older(c, cx, &chat, &rows, loaded)),
         Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
         Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
+        Event::Picture(side, picture) => {
+            let image = picture.and_then(|p| Image::from_rgba(p.width, p.height, &p.rgba)).map(Arc::new);
+            match side {
+                Side::Peer => hub.remote.set(image),
+                Side::Own => hub.local.set(image),
+            }
+        }
+        Event::Call(call) => {
+            super::phone::sync(hub, cx, call.as_ref());
+            hub.call.set(call);
+        }
         Event::Font { file, ok } => crate::fonts::finish(hub, &file, ok),
         Event::LoggedOut => hub.reset(),
         Event::Sync(percent) => hub.sync.set((percent < 100).then(|| percent.max(hub.sync.get().unwrap_or(0)))),

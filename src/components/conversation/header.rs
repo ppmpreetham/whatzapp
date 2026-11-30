@@ -2,10 +2,15 @@ use blenderui::prelude::*;
 
 use super::find::Find;
 use super::ROUND;
+use crate::backend::call::{Act, Call};
+use crate::backend::event;
+use crate::components::thread::Chats;
 use crate::utils::{cx, initial};
 
+const CALLS: [(&str, &str, &str, bool); 2] = [("audio", "public/icons/phone.svg", "Audio call", false), ("video", "public/icons/video.svg", "Video call", true)];
+
 #[component]
-pub fn Header(name: SharedString, avatar: SharedString, find: Find) {
+pub fn Header(name: SharedString, avatar: SharedString, find: Find, inbox: Signal<Chats>, chat: usize, call: Signal<Option<Call>>) {
     let initial = initial(&name);
 
     rsx! {
@@ -18,12 +23,19 @@ pub fn Header(name: SharedString, avatar: SharedString, find: Find) {
                 <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} onClick={move |_, w, _| { find.open.set(!find.open.get()); w.focus_input("find"); }}>
                     <img src="public/icons/search.svg" width="16" height="16" />
                 </div>
-                <div class="group relative flex">
-                    <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} key="audio">
-                        <img src="public/icons/phone.svg" width="16" height="16" />
+                {for (key, icon, tip, video) in CALLS {
+                    <div class="group relative flex">
+                        <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} key={key} onClick={move |_, _, _| {
+                            let jid = inbox.with(|c| c.list.get(chat).map(|c| c.jid.clone()));
+                            if let Some(jid) = jid.filter(|j| !j.ends_with("@g.us") && call.with(Option::is_none)) {
+                                event::call(Act::Dial { peer: jid, video });
+                            }
+                        }}>
+                            <img src={icon} width="16" height="16" />
+                        </div>
+                        <div class="absolute top-10 right-0 px-2.5 py-1.5 rounded-lg bg-[color:var(--wz-popover)] text-[color:var(--wz-fg)] text-xs leading-4 whitespace-nowrap z-[3] opacity-0 scale-[0.98] transition-[opacity,scale] duration-[50ms] ease-out group-hover:opacity-100 group-hover:scale-100 group-hover:duration-150 group-hover:delay-[80ms]">{tip}</div>
                     </div>
-                    <div class="absolute top-10 right-0 px-2.5 py-1.5 rounded-lg bg-[color:var(--wz-popover)] text-[color:var(--wz-fg)] text-xs leading-4 whitespace-nowrap z-[3] opacity-0 scale-[0.98] transition-[opacity,scale] duration-[50ms] ease-out group-hover:opacity-100 group-hover:scale-100 group-hover:duration-150 group-hover:delay-[80ms]">"Audio call"</div>
-                </div>
+                }}
             </div>
         </header>
     }

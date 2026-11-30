@@ -1,9 +1,12 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use blenderui::motion::{use_motion_value, MotionValue};
 use blenderui::prelude::*;
+use blenderui::{Image, WindowId};
 
 use crate::backend::attachment::Attachment;
+use crate::backend::call::Call;
 use crate::backend::quote::Quote;
 use crate::backend::session::Session;
 use crate::components::conversation::{Find, Shortcode};
@@ -32,6 +35,10 @@ pub struct Hub {
     pub view: Signal<Option<String>>,
     pub upload: Signal<Vec<Attachment>>,
     pub reply: Signal<Option<Quote>>,
+    pub call: Signal<Option<Call>>,
+    pub ring: Signal<Option<WindowId>>,
+    pub remote: Signal<Option<Arc<Image>>>,
+    pub local: Signal<Option<Arc<Image>>>,
     pub embed: Signal<Embed>,
     pub prefs: Signal<u32>,
     pub fonts: Signal<HashMap<String, Phase>>,
@@ -60,6 +67,10 @@ impl Hub {
             view: use_signal(None),
             upload: use_signal(Vec::new()),
             reply: use_signal(None),
+            call: use_signal(None),
+            ring: use_signal(None),
+            remote: use_signal(None),
+            local: use_signal(None),
             embed: use_signal(prefs::embed()),
             prefs: use_signal(0),
             fonts: use_signal(fonts::phases()),
@@ -90,6 +101,7 @@ impl Hub {
         self.sync.set(None);
         self.me.set(String::new());
         self.burn.set(None);
+        self.call.set(None);
         self.session.set(Session::Starting);
     }
 }

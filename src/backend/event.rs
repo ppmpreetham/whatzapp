@@ -2,6 +2,7 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
+use super::call::{Act, Call, Picture, Side};
 use super::model::{Row, State};
 use super::quote::Quote;
 
@@ -31,6 +32,8 @@ pub enum Event {
     Vote { chat: String, poll: String, voter: String, ts: u64, payload: Vec<u8>, iv: Vec<u8> },
     Votes { chat: String, id: String, votes: Vec<Vec<String>> },
     Font { file: String, ok: bool },
+    Call(Option<Call>),
+    Picture(Side, Option<Picture>),
 }
 
 pub enum Outgoing {
@@ -41,6 +44,7 @@ pub enum Outgoing {
     React { chat: String, id: String, mine: bool, emoji: String },
     Vote { chat: String, id: String, picked: Vec<String> },
     File { chat: String, path: String, caption: String, id: String },
+    Call(Act),
 }
 
 static SINK: OnceLock<UnboundedSender<Event>> = OnceLock::new();
@@ -63,6 +67,10 @@ pub fn send(chat: &str, text: &str, quote: Option<Quote>) {
     let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::Pending, quote: quote.clone(), ..Row::default() };
     emit(Event::Message { chat: chat.into(), name: String::new(), row });
     queue(Outgoing::Text { chat: chat.into(), text: text.into(), id, quote });
+}
+
+pub fn call(act: Act) {
+    queue(Outgoing::Call(act));
 }
 
 pub fn older(chat: &str, loaded: usize) {

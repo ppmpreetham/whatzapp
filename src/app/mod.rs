@@ -4,6 +4,7 @@ mod home;
 mod keys;
 mod overlay;
 mod pairing;
+mod phone;
 mod pump;
 
 use blenderui::prelude::*;

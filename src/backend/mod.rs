@@ -5,6 +5,7 @@ pub mod init;
 pub mod link;
 pub mod lottie;
 pub mod attachment;
+pub mod call;
 pub mod dialog;
 mod journal;
 pub mod kind;

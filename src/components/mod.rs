@@ -1,4 +1,5 @@
 pub mod burn;
+pub mod call;
 pub mod conversation;
 pub mod face;
 pub mod settings;

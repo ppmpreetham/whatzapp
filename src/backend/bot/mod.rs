@@ -1,3 +1,4 @@
+mod call;
 mod contacts;
 mod file;
 mod history;
@@ -51,11 +52,12 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
             });
         })
         .on_logged_out(|_| async { LOGGED_OUT.store(true, Ordering::SeqCst) })
-        .on_event_for(&[EventKind::HistorySync, EventKind::Receipt, EventKind::ContactUpdate, EventKind::ArchiveUpdate, EventKind::MarkChatAsReadUpdate, EventKind::PinUpdate, EventKind::MuteUpdate], |event, client| async move {
+        .on_event_for(&[EventKind::HistorySync, EventKind::Receipt, EventKind::ContactUpdate, EventKind::ArchiveUpdate, EventKind::MarkChatAsReadUpdate, EventKind::PinUpdate, EventKind::MuteUpdate, EventKind::IncomingCall, EventKind::MissedCall, EventKind::CallEndedElsewhere], |event, client| async move {
             history::sync(&event, &client).await;
             receipts::receipt(&event, &client).await;
             contacts::contact(&event, &client).await;
             receipts::marks(&event, &client).await;
+            call::event(&event, &client).await;
         })
         .on_message(|ctx| async move { live::incoming(&ctx).await })
         .build()
@@ -102,6 +104,7 @@ async fn handle(client: Arc<Client>, out: Outgoing) {
         Outgoing::React { chat, id, mine, emoji } => send::react(&client, chat, id, mine, emoji).await,
         Outgoing::Download { chat, id } => pull::image(&client, chat, id).await,
         Outgoing::File { chat, path, caption, id } => file::deliver(&client, chat, path, caption, id).await,
+        Outgoing::Call(act) => call::act(&client, act).await,
         Outgoing::Vote { chat, id, picked } => vote::send(&client, chat, id, picked).await,
         Outgoing::Avatars(chats) => {
             for chat in chats {
