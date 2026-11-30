@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Write};
 use std::sync::Mutex;
 
@@ -25,10 +25,29 @@ pub fn want(jid: &str) -> bool {
     ask
 }
 
+struct Disk {
+    files: BTreeMap<String, String>,
+    missed: BTreeSet<String>,
+}
+
+static DISK: Mutex<Option<Disk>> = Mutex::new(None);
+
+fn load() -> Disk {
+    let files = std::fs::read_dir(dir("avatars")).into_iter().flatten().flatten().filter_map(|e| {
+        let path = e.path();
+        let name = path.file_name()?.to_str()?.strip_suffix(".jpg")?;
+        Some((name.rsplit_once('.')?.0.to_owned(), path.to_string_lossy().into_owned()))
+    });
+    let missed = std::fs::read_to_string(dir("avatars").join(MISSES)).unwrap_or_default().lines().map(str::to_owned).collect();
+    Disk { files: files.collect(), missed }
+}
+
+fn disk<T>(f: impl FnOnce(&mut Disk) -> T) -> Option<T> {
+    Some(f(DISK.lock().ok()?.get_or_insert_with(load)))
+}
+
 pub fn find(chat: &str) -> Option<String> {
-    let prefix = format!("{chat}.");
-    let found = std::fs::read_dir(dir("avatars")).ok()?.flatten().map(|e| e.path()).find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".jpg")));
-    found.map(|p| p.to_string_lossy().into_owned())
+    disk(|d| d.files.get(chat).cloned()).flatten()
 }
 
 pub fn save(chat: &str, id: &str, bytes: &[u8]) -> Option<String> {
@@ -36,6 +55,7 @@ pub fn save(chat: &str, id: &str, bytes: &[u8]) -> Option<String> {
     std::fs::write(path.with_extension("png"), circle(bytes)?).ok()?;
     std::fs::write(&path, bytes).ok()?;
     let found = path.to_string_lossy().into_owned();
+    disk(|d| d.files.insert(chat.into(), found.as_str().into()));
     if let Ok(mut faces) = FACES.lock() {
         faces.insert(chat.into(), round(&found));
     }
@@ -49,10 +69,11 @@ pub fn round(path: &str) -> String {
 pub fn miss(chat: &str) {
     let file = std::fs::OpenOptions::new().create(true).append(true).open(dir("avatars").join(MISSES));
     let _ = file.and_then(|mut f| writeln!(f, "{chat}"));
+    disk(|d| d.missed.insert(chat.into()));
 }
 
 pub fn missed(chat: &str) -> bool {
-    std::fs::read_to_string(dir("avatars").join(MISSES)).is_ok_and(|s| s.lines().any(|l| l == chat))
+    disk(|d| d.missed.contains(chat)).unwrap_or(false)
 }
 
 fn circle(bytes: &[u8]) -> Option<Vec<u8>> {
