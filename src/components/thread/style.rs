@@ -45,6 +45,7 @@ const POP_MS: f32 = 200.0;
 const FADE_MS: f32 = 300.0;
 
 pub(super) const MINE: u16 = 1;
+pub const LINK: u32 = 4;
 pub(super) const BASE: u64 = 1 << 32;
 pub(super) const TAIL_AT: usize = 0;
 pub(super) const STATE_AT: usize = 1;
@@ -105,6 +106,7 @@ pub struct Style {
     pub(super) tags: HashMap<u64, Vec<(usize, usize)>>,
     pub(super) hovered: Option<u64>,
     shown: RefCell<HashMap<u64, Rect>>,
+    links: RefCell<HashMap<u64, Vec<(Rect, u32)>>>,
     buttons: Rc<RefCell<HashMap<u64, Rect>>>,
 }
 
@@ -129,6 +131,7 @@ impl Style {
             tags: HashMap::new(),
             hovered: None,
             shown: RefCell::new(HashMap::new()),
+            links: RefCell::new(HashMap::new()),
             buttons: Rc::new(RefCell::new(HashMap::new())),
         }
     }
@@ -279,8 +282,12 @@ impl ItemPainter for Style {
         }
         let mut marked = format::spans(rec.text);
         marked.extend(self.tags.get(&rec.id).into_iter().flatten().map(|&(a, b)| format::Span { range: a..b, style: format::Style::Mention }));
+        let mut hot = Vec::new();
         for i in 0..lines.count() {
-            format::draw(sink, &marked, rec.text, lines.line(rec.text, i), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, ink, self.read, self.muted);
+            format::draw(sink, &marked, rec.text, lines.line(rec.text, i), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, ink, self.read, self.muted, &mut hot);
+        }
+        if !hot.is_empty() {
+            self.links.borrow_mut().insert(rec.id, hot);
         }
         let last = by + (PAD_Y + above + LINE * (lines.count() as f32 - 0.5)) * scale;
         let end = bx + bw - PAD_X * scale;
@@ -309,11 +316,13 @@ impl ItemPainter for Style {
     }
 
     fn hit(&self, _: Rect, rec: &Record<'_>, _: &Lines, x: f32, y: f32) -> u32 {
-        let over = |shapes: &RefCell<HashMap<u64, Rect>>| shapes.borrow().get(&rec.id).is_some_and(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+        let inside = |r: &Rect| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+        let over = |shapes: &RefCell<HashMap<u64, Rect>>| shapes.borrow().get(&rec.id).is_some_and(inside);
         match self.pictures.get(&rec.id).filter(|_| over(&self.shown)) {
             Some(p) if p.full => 3,
             Some(_) => 1,
-            None => 2 * u32::from(self.hovered == Some(rec.id) && over(&self.buttons)),
+            None if self.hovered == Some(rec.id) && over(&self.buttons) => 2,
+            None => self.links.borrow().get(&rec.id).and_then(|v| v.iter().find(|(r, _)| inside(r))).map_or(0, |&(_, k)| LINK + k),
         }
     }
 

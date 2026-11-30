@@ -31,6 +31,15 @@ const UNDERLINE: f32 = 0.5;
 const BOLD: f32 = 0.035;
 const TRAILING: [char; 9] = ['.', ',', '!', '?', ';', ':', ')', ']', '}'];
 
+fn links(marked: &[Span]) -> impl Iterator<Item = &Span> {
+    marked.iter().filter(|s| s.style == Style::Link)
+}
+
+pub fn link(text: &str, nth: usize) -> Option<&str> {
+    let marked = spans(text);
+    links(&marked).nth(nth).map(|s| &text[s.range.start..s.range.end])
+}
+
 pub fn spans(text: &str) -> Vec<Span> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -99,7 +108,7 @@ const fn dim(span: &Span, at: usize) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x: f32, cy: f32, size: f32, ink: Rgba, link: Rgba, shade: Rgba) {
+pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x: f32, cy: f32, size: f32, ink: Rgba, link: Rgba, shade: Rgba, hot: &mut Vec<(Rect, u32)>) {
     let from = line.as_ptr() as usize - text.as_ptr() as usize;
     let to = from + line.len();
     let here: Vec<&Span> = marked.iter().filter(|s| s.range.start < to && s.range.end > from).collect();
@@ -124,6 +133,9 @@ pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x
         let marker = on.iter().find(|s| dim(s, a)).map(|s| s.style);
         let piece = &text[a..b];
         let width = sink.text_width(piece, size);
+        if let Some(k) = on.iter().find(|s| s.style == Style::Link).and_then(|l| links(marked).position(|s| std::ptr::eq(s, **l))) {
+            hot.push((Rect::new(x, cy - size * 0.7, width, size * 1.4), k as u32));
+        }
         if let (Some(style), false) = (marker, show) {
             match style {
                 Style::Quote => sink.fill(Rect::new(x - 6.0, cy - size * 0.6, 2.0, size * 1.2), shade.opacity(0.6)),

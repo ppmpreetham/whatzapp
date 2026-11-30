@@ -8,6 +8,7 @@ mod mention;
 mod person;
 mod rows;
 mod style;
+mod visit;
 
 pub use clock::label;
 pub use person::tint;
@@ -15,4 +16,5 @@ pub use chats::{arrive, avatar, bump, flags, loaded, older, pin, push, rename, r
 pub use dock::{anchor, choose, hover, Anchor, Dock};
 pub use image::{download, zoom};
 pub use rows::Thread;
-pub use style::{copy, reveal, select};
+pub use style::{copy, reveal, select, LINK};
+pub use visit::visit;

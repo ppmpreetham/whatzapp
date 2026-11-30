@@ -4,7 +4,7 @@ use blenderui::vars;
 use blenderui::vlist::variable_list;
 
 use crate::backend::event;
-use crate::components::thread::{anchor, copy, download, hover, select, zoom, Anchor, Chats, Dock};
+use crate::components::thread::{anchor, copy, download, hover, select, visit, zoom, LINK, Anchor, Chats, Dock};
 
 #[component]
 pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
@@ -28,6 +28,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
                             }
                             2 => open.set(anchor(i, list, jid)),
                             3 => zoom(i, list, view),
+                            n if n >= LINK => visit(i, n - LINK, list),
                             _ => {}
                         }
                     })

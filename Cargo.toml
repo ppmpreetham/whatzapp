@@ -9,6 +9,7 @@ nucleo = "0.5.0"
 ureq = "3"
 emojis = "0.9"
 sha2 = "0.11"
+open = "5"
 
 # types
 serde = { version = "1", features = ["derive"] }
