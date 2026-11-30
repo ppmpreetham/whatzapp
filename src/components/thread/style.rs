@@ -198,6 +198,10 @@ impl Style {
         kinds.into_iter().flatten().next()
     }
 
+    fn alone(&self, rec: &Record<'_>, lines: usize) -> bool {
+        lines == 1 && !rec.text.is_empty() && self.solid(rec).is_none()
+    }
+
     fn tail(&self, rec: &Record<'_>) -> f32 {
         self.polls.get(&rec.id).map_or(0.0, |p| poll::height(p) + LINE)
     }
@@ -264,6 +268,10 @@ impl Measurer for Style {
         self.solid(rec).map_or(room, |w| (w - 2.0 * PAD_X).min(room))
     }
 
+    fn extra(&self, rec: &Record<'_>, lines: usize) -> f32 {
+        if self.alone(rec, lines) { LINE } else { 0.0 }
+    }
+
     fn chrome(&self, rec: &Record<'_>) -> f32 {
         2.0 * PAD_Y + gap(rec) + self.above(rec) + self.tail(rec) + self.below(rec) + if data(rec)[LAST_AT] != 0 { COMPOSER } else { 0.0 }
     }
@@ -284,7 +292,9 @@ impl ItemPainter for Style {
         let bare = picture.is_some() && rec.text.is_empty();
         let loose = picture.is_some_and(|p| p.loose);
         let above = self.above(rec);
-        let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end_matches([' ', '\n']), FONT)));
+        let alone = self.alone(rec, lines.count());
+        let spare: &[char] = if alone { &[' ', '\n', FIGURE] } else { &[' ', '\n'] };
+        let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end_matches(spare), FONT)));
         let state = State::from_repr(d[STATE_AT]).unwrap_or_default();
         let ticked = mine && state > State::Pending;
         let mut digits = [0u8; 5];
@@ -293,7 +303,8 @@ impl ItemPainter for Style {
             ts => hhmm(ts, &mut digits),
         };
         let stamp_w = if stamp.is_empty() { 0.0 } else { sink.text_width(stamp, SMALL) };
-        let (w, h) = ((widest + 2.0 * PAD_X).max(self.solid(rec).unwrap_or(0.0)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above + self.tail(rec));
+        let room = if alone { (if ticked { TICKS } else { 0.0 }) + stamp_w } else { 0.0 };
+        let (w, h) = ((widest.max(room) + 2.0 * PAD_X).max(self.solid(rec).unwrap_or(0.0)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above + self.tail(rec) + self.extra(rec, lines.count()));
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE + self.indent(rec) };
         let y = r.y + gap(rec) * 0.5;
 
