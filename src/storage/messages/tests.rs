@@ -54,7 +54,7 @@ fn replays_the_newest_per_chat_in_order_and_keeps_names() {
     save(&mut ranked);
     assert!(matches!(&ranked[1], Event::Message { name, .. } if name == "Ally"));
 
-    save(&mut [Event::Unread("b@s".into()), Event::Unread("b@s".into()), Event::Chat { chat: "a@s".into(), unread: None, archived: Some(true), pinned: Some(true) }]);
+    save(&mut [Event::Unread("b@s".into()), Event::Unread("b@s".into()), Event::Chat { chat: "a@s".into(), unread: None, archived: Some(true), pinned: Some(true), muted: None }]);
     let flags: Vec<_> = replay().filter_map(|e| if let Event::Chat { chat, unread, archived, .. } = e { Some((chat, unread, archived)) } else { None }).collect();
     assert!(flags.contains(&("b@s".into(), Some(2), Some(false))));
     assert!(flags.contains(&("a@s".into(), Some(0), Some(true))));

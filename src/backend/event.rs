@@ -19,7 +19,7 @@ pub enum Event {
     Image { chat: String, id: String, path: String },
     Reaction { chat: String, id: String, by: String, emoji: String },
     Tally { chat: String, id: String, counts: Vec<(String, u32)> },
-    Chat { chat: String, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool> },
+    Chat { chat: String, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool>, muted: Option<bool> },
     Unread(String),
     Pin { chat: String, id: String, on: bool },
     Sync(u32),
@@ -63,7 +63,7 @@ pub fn older(chat: &str, loaded: usize) {
 }
 
 pub fn read(chat: &str) {
-    let mut event = Event::Chat { chat: chat.into(), unread: Some(0), archived: None, pinned: None };
+    let mut event = Event::Chat { chat: chat.into(), unread: Some(0), archived: None, pinned: None, muted: None };
     crate::storage::messages::save(std::slice::from_mut(&mut event));
     emit(event);
 }

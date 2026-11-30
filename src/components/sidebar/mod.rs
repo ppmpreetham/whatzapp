@@ -11,6 +11,6 @@ mod syncing;
 mod tabs;
 
 pub use filter::filter;
-pub use list::{chat, hover, neighbour, new, reveal, show, sync, Sidebar};
+pub use list::{chat, hover, neighbour, new, reveal, show, sync, Card, Sidebar};
 pub use panel::Panel;
 pub use tabs::Tab;

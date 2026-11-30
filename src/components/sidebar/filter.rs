@@ -20,7 +20,7 @@ pub fn filter(chats: &Chats, cx: &mut App, selected: Signal<usize>, query: &str,
     let found = new(cx, selected);
     found.update(cx, |state, cx| {
         for (at, chat) in chats.list.iter().enumerate().filter(|(at, c)| tab.matches(c) && scores[*at].is_some_and(|s| s >= floor)) {
-            show(state, at, &chat.name, &chat.last, &chat.avatar, chat.pinned);
+            show(state, at, &chat.card());
         }
         state.view.scroll_to_offset(offset);
         cx.notify();

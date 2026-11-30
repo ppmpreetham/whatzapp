@@ -42,24 +42,36 @@ pub fn chat(list: &List<VecSource, Rows>, item: usize) -> Option<usize> {
     list.source.get(item).map(|m| m.id as usize - 1)
 }
 
-fn row(last: &str, avatar: &str, pinned: bool) -> Vec<u8> {
-    let preview: String = last.lines().next().unwrap_or("").chars().take(PREVIEW_CHARS).collect();
-    format!("{preview}\0{}\0{}", avatars::round(avatar), u8::from(pinned)).into_bytes()
+pub struct Card<'a> {
+    pub name: &'a str,
+    pub last: &'a str,
+    pub avatar: &'a str,
+    pub pinned: bool,
+    pub muted: bool,
+    pub unread: u32,
+    pub ts: u64,
 }
 
-pub fn show(list: &mut List<VecSource, Rows>, at: usize, name: &str, last: &str, avatar: &str, pinned: bool) {
-    list.source.push(Message { id: at as u64 + 1, text: name.into(), data: row(last, avatar, pinned), ..Message::default() });
-    let _ = list.view.appended(1, name.len() as u64);
+fn row(card: &Card) -> Vec<u8> {
+    let preview: String = card.last.lines().next().unwrap_or("").chars().take(PREVIEW_CHARS).collect();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let when = if card.ts == 0 { String::new() } else { crate::components::thread::label(card.ts, now) };
+    format!("{preview}\0{}\0{}\0{}\0{}\0{when}", avatars::round(card.avatar), u8::from(card.pinned), card.unread, u8::from(card.muted)).into_bytes()
 }
 
-pub fn sync(list: &mut List<VecSource, Rows>, at: usize, name: &str, last: &str, avatar: &str, pinned: bool) {
+pub fn show(list: &mut List<VecSource, Rows>, at: usize, card: &Card) {
+    list.source.push(Message { id: at as u64 + 1, text: card.name.into(), data: row(card), ..Message::default() });
+    let _ = list.view.appended(1, card.name.len() as u64);
+}
+
+pub fn sync(list: &mut List<VecSource, Rows>, at: usize, card: &Card) {
     if at == list.source.len() {
-        show(list, at, name, last, avatar, pinned);
+        show(list, at, card);
     } else {
-        if let Some(old) = list.source.get(at).filter(|m| m.text != name).map(|m| m.text.len() as u64) {
-            list.source.set_text(at, name);
-            list.view.edited(at, old, name.len() as u64);
+        if let Some(old) = list.source.get(at).filter(|m| m.text != card.name).map(|m| m.text.len() as u64) {
+            list.source.set_text(at, card.name);
+            list.view.edited(at, old, card.name.len() as u64);
         }
-        list.source.set_data(at, &row(last, avatar, pinned));
+        list.source.set_data(at, &row(card));
     }
 }

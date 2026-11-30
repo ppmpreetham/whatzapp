@@ -16,12 +16,17 @@ const GAP: f32 = 16.0;
 const TITLE: f32 = 16.0;
 const PREVIEW: f32 = 14.0;
 const PIN: f32 = 16.0;
+const SMALL: f32 = 12.0;
+const BADGE: f32 = 20.0;
+const SPACE: f32 = 6.0;
 
 pub struct Rows {
     pal: Palette,
     selected: Signal<usize>,
     pub(super) hovered: Option<u64>,
     active: Rgba,
+    accent: Rgba,
+    onaccent: Rgba,
     hover: Rgba,
     chip: Rgba,
     ink: Rgba,
@@ -37,6 +42,8 @@ impl Rows {
             selected,
             hovered: None,
             active: theme::rgba("list.active.background"),
+            accent: theme::rgba("primary.background"),
+            onaccent: theme::rgba("primary.foreground"),
             hover: theme::rgba("list.hover.background"),
             chip: theme::rgba("secondary.background"),
             ink: theme::rgba("foreground"),
@@ -97,7 +104,8 @@ impl ItemPainter for Rows {
         let (ax, ay) = (card.x + PAD, card.y + PAD);
         sink.round(Rect::new(ax, ay, AVATAR, AVATAR), AVATAR / 2.0, self.chip);
         let mut parts = std::str::from_utf8(rec.data).unwrap_or("").split('\0');
-        let (preview, avatar, pinned) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next() == Some("1"));
+        let (preview, avatar) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        let (pinned, unread, muted, when) = (parts.next() == Some("1"), parts.next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(0), parts.next() == Some("1"), parts.next().unwrap_or(""));
         if avatar.is_empty() {
             let letter: String = rec.text.chars().next().map_or_else(|| "?".into(), |c| c.to_uppercase().collect());
             let lw = sink.text_width(&letter, 18.0);
@@ -106,16 +114,31 @@ impl ItemPainter for Rows {
             sink.image(Rect::new(ax, ay, AVATAR, AVATAR), avatar);
         }
 
-        let x = ax + AVATAR + GAP;
-        let room = card.x + card.w - PAD - x;
-        let title = fit(sink, rec.text, TITLE, room);
+        let (x, right) = (ax + AVATAR + GAP, card.x + card.w - PAD);
+        let stamp = sink.text_width(when, SMALL);
+        let title = fit(sink, rec.text, TITLE, right - x - stamp - SPACE);
         sink.text(x, ay + 12.0, &title, TITLE, self.ink);
-        let beside = if pinned { PIN + PAD } else { 0.0 };
-        let preview = fit(sink, preview, PREVIEW, room - beside);
-        sink.text(x, ay + 38.0, &preview, PREVIEW, self.muted);
-        if pinned {
-            sink.image(Rect::new(card.x + card.w - PAD - PIN, ay + 38.0 - PIN / 2.0, PIN, PIN), "public/icons/pin.svg");
+        sink.text(right - stamp, ay + 12.0, when, SMALL, if unread > 0 && !muted { self.accent } else { self.muted });
+
+        let cy = ay + 38.0;
+        let mut edge = right;
+        if unread > 0 {
+            let count = unread.min(999).to_string();
+            let tw = sink.text_width(&count, SMALL);
+            let w = (tw + 12.0).max(BADGE);
+            sink.round(Rect::new(edge - w, cy - BADGE / 2.0, w, BADGE), BADGE / 2.0, if muted { self.chip } else { self.accent });
+            sink.text(edge - w + (w - tw) / 2.0, cy, &count, SMALL, if muted { self.ink } else { self.onaccent });
+            edge -= w + SPACE;
+        } else if pinned {
+            sink.image(Rect::new(edge - PIN, cy - PIN / 2.0, PIN, PIN), "public/icons/pin.svg");
+            edge -= PIN + SPACE;
         }
+        if muted {
+            sink.image(Rect::new(edge - PIN, cy - PIN / 2.0, PIN, PIN), "public/icons/mute.svg");
+            edge -= PIN + SPACE;
+        }
+        let preview = fit(sink, preview, PREVIEW, edge - x);
+        sink.text(x, cy, &preview, PREVIEW, self.muted);
     }
 
     fn skeleton(&self, sink: &mut dyn PaintSink, r: Rect, _: Option<&Record<'_>>) {

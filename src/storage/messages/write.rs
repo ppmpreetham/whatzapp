@@ -14,7 +14,7 @@ const PIN: &str = "UPDATE messages SET pin = ?3 WHERE id = ?2 AND chat = (SELECT
 const STATE: &str = "UPDATE messages SET state = MAX(state, ?3) WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const REACT: &str = "INSERT OR REPLACE INTO reactions(chat, id, by, emoji) SELECT id, ?2, ?3, ?4 FROM chats WHERE jid = ?1";
 const UNREACT: &str = "DELETE FROM reactions WHERE id = ?2 AND by = ?3 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
-const CHAT_FLAGS: &str = "UPDATE chats SET unread = COALESCE(?2, unread), archived = COALESCE(?3, archived), pinned = COALESCE(?4, pinned) WHERE jid = ?1";
+const CHAT_FLAGS: &str = "UPDATE chats SET unread = COALESCE(?2, unread), archived = COALESCE(?3, archived), pinned = COALESCE(?4, pinned), muted = COALESCE(?5, muted) WHERE jid = ?1";
 
 fn write(events: &mut [Event]) -> rusqlite::Result<()> {
     let mut db = chats()?;
@@ -42,8 +42,8 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                 let rank = if *saved { SAVED } else { PUSH };
                 *name = tx.query_row(CHAT, params![&*chat, &*name, rank], |r| r.get(1))?;
             }
-            Event::Chat { chat, unread, archived, pinned } => {
-                tx.execute(CHAT_FLAGS, params![&*chat, *unread, *archived, *pinned])?;
+            Event::Chat { chat, unread, archived, pinned, muted } => {
+                tx.execute(CHAT_FLAGS, params![&*chat, *unread, *archived, *pinned, *muted])?;
             }
             Event::Unread(chat) => {
                 tx.execute("UPDATE chats SET unread = unread + 1 WHERE jid = ?1", [&*chat])?;

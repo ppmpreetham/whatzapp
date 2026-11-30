@@ -49,7 +49,7 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
             });
         })
         .on_logged_out(|_| async { LOGGED_OUT.store(true, Ordering::SeqCst) })
-        .on_event_for(&[EventKind::HistorySync, EventKind::Receipt, EventKind::ContactUpdate, EventKind::ArchiveUpdate, EventKind::MarkChatAsReadUpdate, EventKind::PinUpdate], |event, client| async move {
+        .on_event_for(&[EventKind::HistorySync, EventKind::Receipt, EventKind::ContactUpdate, EventKind::ArchiveUpdate, EventKind::MarkChatAsReadUpdate, EventKind::PinUpdate, EventKind::MuteUpdate], |event, client| async move {
             history::sync(&event, &client).await;
             receipts::receipt(&event, &client).await;
             contacts::contact(&event, &client).await;

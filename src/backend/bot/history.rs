@@ -60,8 +60,9 @@ pub async fn sync(event: &Wa, client: &Client) {
                 })
                 .collect();
             found.sort_by_key(|(at, _)| *at);
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
             let unread = chat.unread_count.unwrap_or(0).max(u32::from(chat.marked_as_unread.unwrap_or(false)));
-            let flags = (sync.sync_type() != ON_DEMAND).then(|| Event::Chat { chat: chat.id.clone(), unread: (unread > 0).then_some(unread), archived: chat.archived.filter(|&a| a), pinned: (chat.pinned.unwrap_or(0) > 0).then_some(true) });
+            let flags = (sync.sync_type() != ON_DEMAND).then(|| Event::Chat { chat: chat.id.clone(), unread: (unread > 0).then_some(unread), archived: chat.archived.filter(|&a| a), pinned: (chat.pinned.unwrap_or(0) > 0).then_some(true), muted: (chat.mute_end_time.unwrap_or(0) > now).then_some(true) });
             found.into_iter().map(|(_, event)| event).chain(flags)
         })
         .collect();

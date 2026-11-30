@@ -7,7 +7,7 @@ use super::image::arrived;
 use super::rows::{append, mark, new_thread, prepend, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::model::{Row, State};
-use crate::components::sidebar::{self, Sidebar};
+use crate::components::sidebar::{self, Card, Sidebar};
 
 #[derive(Clone)]
 pub struct Chat {
@@ -19,6 +19,7 @@ pub struct Chat {
     pub unread: u32,
     pub archived: bool,
     pub pinned: bool,
+    pub muted: bool,
     asked: bool,
     ts: u64,
     pub thread: Thread,
@@ -29,6 +30,12 @@ pub struct Chats {
     pub list: Vec<Chat>,
     pub sidebar: Option<Sidebar>,
     selected: Signal<usize>,
+}
+
+impl Chat {
+    pub fn card(&self) -> Card<'_> {
+        Card { name: &self.name, last: &self.last, avatar: &self.avatar, pinned: self.pinned, muted: self.muted, unread: self.unread, ts: self.ts }
+    }
 }
 
 impl Chats {
@@ -44,7 +51,7 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
     }
     let at = chats.list.iter().position(|c| c.jid == jid).unwrap_or_else(|| {
         let name = jid.split('@').next().unwrap_or_default().to_string();
-        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), avatar: SharedString::default(), unread: 0, archived: false, pinned: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
+        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), avatar: SharedString::default(), unread: 0, archived: false, pinned: false, muted: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
         chats.list.len() - 1
     });
     let chat = &mut chats.list[at];
@@ -83,7 +90,7 @@ fn redraw(chats: &mut Chats, cx: &mut App, lo: usize, hi: usize) {
     let sidebar = *chats.sidebar.get_or_insert_with(|| sidebar::new(cx, chats.selected));
     sidebar.update(cx, |state, cx| {
         for (k, chat) in chats.list.iter().enumerate().take(hi + 1).skip(lo) {
-            sidebar::sync(state, k, &chat.name, &chat.last, &chat.avatar, chat.pinned);
+            sidebar::sync(state, k, &chat.card());
         }
         cx.notify();
     });
@@ -114,7 +121,7 @@ pub fn rename(chats: &mut Chats, cx: &mut App, jid: &str, name: &str) {
         let chat = &mut chats.list[at];
         chat.name = tidy(name);
         sidebar.update(cx, |state, cx| {
-            sidebar::sync(state, at, &chat.name, &chat.last, &chat.avatar, chat.pinned);
+            sidebar::sync(state, at, &chat.card());
             cx.notify();
         });
     }
@@ -124,22 +131,25 @@ fn tidy(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-pub fn flags(chats: &mut Chats, cx: &mut App, jid: &str, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool>) {
+pub fn flags(chats: &mut Chats, cx: &mut App, jid: &str, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool>, muted: Option<bool>) {
     if let Some(at) = chats.list.iter().position(|c| c.jid == jid) {
         let chat = &mut chats.list[at];
         chat.unread = unread.unwrap_or(chat.unread);
         chat.archived = archived.unwrap_or(chat.archived);
-        if pinned.is_some_and(|p| p != chat.pinned) {
+        chat.muted = muted.unwrap_or(chat.muted);
+        let moved = pinned.is_some_and(|p| p != chat.pinned);
+        if moved {
             chat.pinned = !chat.pinned;
-            let to = place(chats, at);
-            redraw(chats, cx, at.min(to), at.max(to));
         }
+        let to = if moved { place(chats, at) } else { at };
+        redraw(chats, cx, at.min(to), at.max(to));
     }
 }
 
-pub fn bump(chats: &mut Chats, jid: &str) {
-    if let Some(chat) = chats.list.iter_mut().find(|c| c.jid == jid) {
-        chat.unread += 1;
+pub fn bump(chats: &mut Chats, cx: &mut App, jid: &str) {
+    if let Some(at) = chats.list.iter().position(|c| c.jid == jid) {
+        chats.list[at].unread += 1;
+        redraw(chats, cx, at, at);
     }
 }
 
@@ -168,7 +178,7 @@ pub fn avatar(chats: &mut Chats, cx: &mut App, jid: &str, path: String) {
         let chat = &mut chats.list[at];
         chat.avatar = path.into();
         sidebar.update(cx, |state, cx| {
-            sidebar::sync(state, at, &chat.name, &chat.last, &chat.avatar, chat.pinned);
+            sidebar::sync(state, at, &chat.card());
             cx.notify();
         });
     }
@@ -182,7 +192,7 @@ pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row], loaded: u
     if let Some(chat) = chats.list.iter_mut().find(|c| c.jid == jid) {
         let base = chat.thread.update(cx, |state, cx| {
             cx.notify();
-            if state.source.len() == loaded { prepend(state, rows) } else { None }
+            (state.source.len() == loaded).then(|| prepend(state, rows))
         });
         if let Some(base) = base {
             chat.ids.extend(rows.iter().enumerate().filter(|(_, r)| !r.id.is_empty()).map(|(i, r)| (r.id.clone(), base + i as u64)));

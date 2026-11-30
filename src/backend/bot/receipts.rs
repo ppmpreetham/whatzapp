@@ -23,11 +23,12 @@ pub async fn receipt(event: &Wa, client: &Client) {
 }
 
 pub async fn marks(event: &Wa, client: &Client) {
-    let (jid, unread, archived, pinned) = match event {
-        Wa::ArchiveUpdate(u) => (&u.jid, None, Some(u.action.archived.unwrap_or(true)), None),
-        Wa::MarkChatAsReadUpdate(u) => (&u.jid, Some(u32::from(!u.action.read.unwrap_or(true))), None, None),
-        Wa::PinUpdate(u) => (&u.jid, None, None, Some(u.action.pinned.unwrap_or(false))),
+    let (jid, unread, archived, pinned, muted) = match event {
+        Wa::ArchiveUpdate(u) => (&u.jid, None, Some(u.action.archived.unwrap_or(true)), None, None),
+        Wa::MarkChatAsReadUpdate(u) => (&u.jid, Some(u32::from(!u.action.read.unwrap_or(true))), None, None, None),
+        Wa::PinUpdate(u) => (&u.jid, None, None, Some(u.action.pinned.unwrap_or(false)), None),
+        Wa::MuteUpdate(u) => (&u.jid, None, None, None, Some(u.action.muted.unwrap_or(false))),
         _ => return,
     };
-    publish(Event::Chat { chat: canon(client, &jid.to_string()).await, unread, archived, pinned });
+    publish(Event::Chat { chat: canon(client, &jid.to_string()).await, unread, archived, pinned, muted });
 }

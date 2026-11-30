@@ -7,6 +7,7 @@ mod image;
 mod rows;
 mod style;
 
+pub use clock::label;
 pub use chats::{arrive, avatar, bump, flags, loaded, older, pin, push, rename, restyle, status, tally, wanted, Chat, Chats};
 pub use dock::{anchor, choose, hover, Anchor, Dock};
 pub use image::{download, zoom};

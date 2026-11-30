@@ -12,6 +12,19 @@ fn render(ts: u32, offset: i64, buf: &mut [u8; 5]) -> &str {
     std::str::from_utf8(buf).unwrap_or_default()
 }
 
+const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+pub fn label(ts: u64, now: u64) -> String {
+    let zone = offset();
+    let (day, today) = ((ts as i64 + zone).div_euclid(86_400), (now as i64 + zone).div_euclid(86_400));
+    match today - day {
+        ..=0 => hhmm(ts as u32, &mut [0; 5]).into(),
+        1 => "Yesterday".into(),
+        2..=6 => DAYS[(day + 4).rem_euclid(7) as usize].into(),
+        _ => time::Date::from_julian_day(day as i32 + 2_440_588).map_or_else(|_| String::new(), |d| format!("{:02}/{:02}/{}", d.day(), u8::from(d.month()), d.year())),
+    }
+}
+
 pub fn hhmm(ts: u32, buf: &mut [u8; 5]) -> &str {
     render(ts, offset(), buf)
 }

@@ -28,8 +28,8 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
             return true;
         }
         Event::Status { chat, id, state } => inbox.update(|c| status(c, cx, &chat, &id, state)),
-        Event::Chat { chat, unread, archived, pinned } => inbox.update(|c| flags(c, cx, &chat, unread, archived, pinned)),
-        Event::Unread(chat) => unread(hub, &chat),
+        Event::Chat { chat, unread, archived, pinned, muted } => inbox.update(|c| flags(c, cx, &chat, unread, archived, pinned, muted)),
+        Event::Unread(chat) => unread(hub, cx, &chat),
         Event::Me(path) => hub.me.set(path),
         Event::Tally { chat, id, counts } => inbox.update(|c| tally(c, cx, &chat, &id, counts)),
         Event::Reaction { .. } => {}
@@ -47,8 +47,8 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
     false
 }
 
-fn unread(hub: Hub, chat: &str) {
-    hub.inbox.update(|c| bump(c, chat));
+fn unread(hub: Hub, cx: &mut blenderui::App, chat: &str) {
+    hub.inbox.update(|c| bump(c, cx, chat));
     if hub.inbox.with(|c| c.list.get(hub.selected.get()).is_some_and(|c| c.jid == chat)) {
         event::read(chat);
     }
