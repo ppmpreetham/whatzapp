@@ -10,6 +10,7 @@ use blenderui::vlist::{
 
 use super::clock::hhmm;
 use super::dock::BUTTON;
+use super::document::{self, Document};
 use super::embed::{Embed, CARD};
 use super::format;
 use super::image::{Picture, INSET, UNDER};
@@ -33,11 +34,13 @@ const RADIUS: f32 = 18.0;
 const TAIL: f32 = 6.0;
 const WIDEST: f32 = 0.78;
 const TICKS: f32 = 24.0;
-const SMALL: f32 = 11.0;
+pub(super) const SMALL: f32 = 11.0;
+const BUBBLE: f32 = 280.0;
 const CHIP: f32 = 22.0;
 const CHIP_GAP: f32 = 4.0;
 const EDGE: f32 = 6.0;
 const PIN: f32 = 16.0;
+const QUIET: f32 = 0.75;
 const PERSON: f32 = 28.0;
 const PERSON_GAP: f32 = 8.0;
 const INITIAL: f32 = 13.0;
@@ -117,6 +120,7 @@ pub struct Style {
     pub(super) pictures: HashMap<u64, Picture>,
     pub(super) embeds: HashMap<u64, Embed>,
     pub(super) polls: HashMap<u64, Poll>,
+    pub(super) documents: HashMap<u64, Document>,
     pub(super) reactions: HashMap<u64, Vec<(String, u32)>>,
     pub(super) keys: HashMap<u64, String>,
     pub(super) names: HashMap<u64, Person>,
@@ -144,6 +148,7 @@ impl Style {
             pictures: HashMap::new(),
             embeds: HashMap::new(),
             polls: HashMap::new(),
+            documents: HashMap::new(),
             reactions: HashMap::new(),
             keys: HashMap::new(),
             names: HashMap::new(),
@@ -189,12 +194,20 @@ impl Style {
     }
 
     fn solid(&self, rec: &Record<'_>) -> Option<f32> {
-        let kinds = [self.pictures.get(&rec.id).map(|p| p.w + 2.0 * INSET), self.card(rec).map(|_| CARD + 2.0 * INSET), self.polls.get(&rec.id).map(|_| poll::WIDTH)];
+        let kinds = [self.pictures.get(&rec.id).map(|p| p.w + 2.0 * INSET), self.card(rec).map(|_| CARD + 2.0 * INSET), self.polls.get(&rec.id).map(|_| BUBBLE), self.documents.get(&rec.id).map(|_| BUBBLE)];
         kinds.into_iter().flatten().next()
     }
 
     fn tail(&self, rec: &Record<'_>) -> f32 {
         self.polls.get(&rec.id).map_or(0.0, |p| poll::height(p) + LINE)
+    }
+
+    fn base(&self, rec: &Record<'_>) -> f32 {
+        match (self.documents.contains_key(&rec.id) && rec.text.is_empty(), self.polls.contains_key(&rec.id)) {
+            (true, _) => document::STAMP,
+            (_, true) => PAD_Y + LINE / 2.0 + poll::FOOT,
+            _ => PAD_Y + LINE / 2.0,
+        }
     }
 
     fn below(&self, rec: &Record<'_>) -> f32 {
@@ -224,7 +237,11 @@ impl Style {
         match self.pictures.get(&rec.id) {
             Some(p) if rec.text.is_empty() => p.h + 2.0 * INSET - 2.0 * PAD_Y - LINE,
             Some(p) => p.h + INSET - PAD_Y + UNDER,
-            None => self.card(rec).map_or(0.0, |e| e.height() + INSET - PAD_Y + UNDER),
+            None => match self.documents.get(&rec.id) {
+                Some(_) if rec.text.is_empty() => document::HEIGHT - LINE - 2.0 * PAD_Y,
+                Some(_) => document::END - PAD_Y,
+                None => self.card(rec).map_or(0.0, |e| e.height() + INSET - PAD_Y + UNDER),
+            },
         }
     }
 
@@ -286,6 +303,7 @@ impl ItemPainter for Style {
         let alpha = if state == State::Pending { 0.4 } else { 1.0 };
         let (fill, ink) = if mine { (self.mine, self.mine_ink) } else { (self.theirs, self.ink) };
         let (fill, ink) = (fill.opacity(alpha), ink.opacity(alpha));
+        let quiet = ink.opacity(QUIET);
 
         if !loose {
             sink.round(Rect::new(bx, by, bw, bh), RADIUS * scale, fill);
@@ -316,9 +334,13 @@ impl ItemPainter for Style {
             self.shown.borrow_mut().insert(rec.id, at);
         } else if let Some(e) = self.card(rec) {
             let at = Rect::new(bx + INSET * scale, by + INSET * scale, bw - 2.0 * INSET * scale, e.height() * scale);
-            e.draw(sink, at, scale, ink, self.muted);
+            e.draw(sink, at, scale, ink, quiet);
             hot.push((at, LINK));
             sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
+        } else if let Some(doc) = self.documents.get(&rec.id) {
+            let at = document::area(Rect::new(bx, by, bw, bh), scale);
+            document::draw(sink, at, doc, scale, ink, quiet, rec.text.is_empty().then_some((if ticked { TICKS } else { 0.0 } + stamp_w) * scale));
+            hot.push((at, document::PART));
         }
         let marked = self.marks.get(&rec.id).map_or(&[][..], Vec::as_slice);
         let inks = format::Inks { text: ink, link: self.read, shade: self.muted };
@@ -326,7 +348,7 @@ impl ItemPainter for Style {
             hot.extend(format::draw(sink, marked, rec.text, lines.line(rec.text, i).trim_end_matches(FIGURE), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, &inks));
         }
         if let Some(p) = self.polls.get(&rec.id) {
-            let (top, inks) = (by + (PAD_Y + above + LINE * lines.count() as f32 + 4.0) * scale, poll::Inks { text: ink, muted: self.muted, accent: self.accent, link: self.read });
+            let (top, inks) = (by + (PAD_Y + above + LINE * lines.count() as f32 + 4.0) * scale, poll::Inks { text: ink, muted: quiet, accent: self.accent, link: self.read });
             hot.extend(poll::draw(sink, Rect::new(bx + PAD_X * scale, top, bw - 2.0 * PAD_X * scale, poll::rows(p) * scale), p, scale, &inks));
             let foot = Rect::new(bx, by + bh - (PAD_Y + poll::FOOT) * scale, bw, poll::FOOT * scale);
             poll::foot(sink, foot, scale, &inks);
@@ -335,14 +357,14 @@ impl ItemPainter for Style {
         if !hot.is_empty() {
             self.links.borrow_mut().insert(rec.id, hot);
         }
-        let (end, last) = if bare { (bx + bw - (INSET + 12.0) * scale, by + bh - (INSET + 15.0) * scale) } else { (bx + bw - PAD_X * scale, by + bh - (PAD_Y + LINE / 2.0 + self.polls.get(&rec.id).map_or(0.0, |_| poll::FOOT)) * scale) };
-        let dim = if bare { Rgba::new(1.0, 1.0, 1.0, 0.9) } else { self.muted };
+        let (end, last) = if bare { (bx + bw - (INSET + 12.0) * scale, by + bh - (INSET + 15.0) * scale) } else { (bx + bw - PAD_X * scale, by + bh - self.base(rec) * scale) };
+        let dim = if bare { Rgba::new(1.0, 1.0, 1.0, 0.9 * alpha) } else { quiet };
         let span = (if ticked { TICKS } else { 0.0 } + stamp_w) * scale;
         if bare && !stamp.is_empty() {
             sink.round(Rect::new(end - span - 6.0 * scale, last - 9.0 * scale, span + 12.0 * scale, 18.0 * scale), 9.0 * scale, Rgba::new(0.0, 0.0, 0.0, 0.45));
         }
         if !stamp.is_empty() {
-            sink.text(end - span, last, stamp, SMALL * scale, dim.opacity(alpha));
+            sink.text(end - span, last, stamp, SMALL * scale, dim);
         }
         if ticked {
             let (count, tick) = match state {

@@ -5,7 +5,7 @@ use blenderui::vlist::variable_list;
 
 use crate::backend::event;
 use crate::backend::poll::Poll;
-use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, select, visit, voters, zoom, LINK, OPTION, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot};
+use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, attachment, select, visit, voters, zoom, FILE, LINK, OPTION, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot};
 
 #[component]
 pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
@@ -42,6 +42,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
                             2 => open.set(anchor(i, list, jid)),
                             3 => zoom(i, list, view),
                             VOTES => voters(i, list, ballot),
+                            FILE => attachment(i, list, jid),
                             n if n >= OPTION => answer(i, (n - OPTION) as usize, list, jid),
                             n if n >= LINK => visit(i, n - LINK, list),
                             _ => {}

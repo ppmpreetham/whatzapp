@@ -49,3 +49,16 @@ pub fn retag(text: &str, numbers: impl IntoIterator<Item = String>) -> String {
     out.push_str(&text[at..]);
     out
 }
+
+pub fn launch(target: String) {
+    std::thread::spawn(move || open::that(target));
+}
+
+#[must_use]
+pub fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes.iter().fold(String::new(), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
+}

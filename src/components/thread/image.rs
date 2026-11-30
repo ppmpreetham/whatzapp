@@ -25,7 +25,7 @@ pub struct Picture {
 }
 
 pub fn picture(media: Option<&Media>, id: &str, kind: Kind) -> Option<Picture> {
-    let media = media.filter(|m| !m.hash.is_empty())?;
+    let media = media.filter(|m| kind.pictured() && !m.hash.is_empty())?;
     let loose = kind == Kind::Sticker;
     let wide = if loose { sticker::SIZE } else { WIDE };
     let h = if media.w * media.h == 0 { wide } else { (wide * media.h as f32 / media.w as f32).min(TALL) };
@@ -50,6 +50,10 @@ pub fn zoom(i: usize, list: &List<VecSource, Style>, view: Signal<Option<String>
 }
 
 pub fn arrived(list: &mut List<VecSource, Style>, record: u64, path: String) {
+    if let Some(doc) = list.style.documents.get_mut(&record) {
+        doc.arrived(path);
+        return;
+    }
     if let Some(p) = list.style.pictures.get_mut(&record) {
         p.loading = false;
         p.done = now_ms();

@@ -7,7 +7,6 @@ use crate::backend::poll::Poll;
 use crate::components::face;
 use crate::storage::avatars;
 
-pub const WIDTH: f32 = 280.0;
 pub const FOOT: f32 = 36.0;
 pub const VOTES: u32 = u32::MAX;
 pub const OPTION: u32 = u32::MAX - 1_000;

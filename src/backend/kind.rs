@@ -26,6 +26,10 @@ pub enum Kind {
 }
 
 impl Kind {
+    pub const fn attached(self) -> bool {
+        matches!(self, Self::Image | Self::Sticker | Self::Document)
+    }
+
     pub const fn pictured(self) -> bool {
         matches!(self, Self::Image | Self::Sticker)
     }

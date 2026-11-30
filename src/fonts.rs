@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use crate::backend::event::{self, Event};
 use crate::hub::Hub;
 use crate::storage;
+use crate::utils;
 
 const LIMIT: u64 = 32 * 1024 * 1024;
 
@@ -68,7 +69,7 @@ pub fn finish(hub: Hub, file: &str, ok: bool) {
 fn download(font: &Font) -> Option<()> {
     let mut response = ureq::get(font.source).call().ok()?;
     let bytes = response.body_mut().with_config().limit(LIMIT).read_to_vec().ok()?;
-    let digest: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+    let digest = utils::hex(&Sha256::digest(&bytes));
     (digest == font.hash).then_some(())?;
     let target = folder().join(font.file);
     let part = target.with_extension("part");

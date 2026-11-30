@@ -9,7 +9,7 @@ const CHAT: &str = "INSERT INTO chats(jid, name, rank) VALUES(?1, ?2, ?3)
 const PUSH: u8 = 1;
 const SAVED: u8 = 2;
 const THUMB: &str = "INSERT OR IGNORE INTO thumbs(hash, bytes) VALUES(?1, ?2)";
-const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, w, h, size, mime, hash, desc, who, src) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14 FROM messages WHERE chat = ?1 HAVING ?4 = '' OR NOT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND id = ?4)";
+const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, w, h, size, mime, hash, desc, who, src, name) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15 FROM messages WHERE chat = ?1 HAVING ?4 = '' OR NOT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND id = ?4)";
 const LINK: &str = "INSERT OR REPLACE INTO links(chat, id, url, title, descr, hash) VALUES(?1, ?2, ?3, ?4, ?5, ?6)";
 const POLL: &str = "INSERT OR IGNORE INTO polls(chat, id, options, secret, creator, most) VALUES(?1, ?2, ?3, ?4, ?5, ?6)";
 const VOTE: &str = "INSERT INTO votes(chat, poll, voter, ts, payload, iv) SELECT id, ?2, ?3, ?4, ?5, ?6 FROM chats WHERE jid = ?1 ON CONFLICT(chat, poll, voter) DO UPDATE SET ts = excluded.ts, payload = excluded.payload, iv = excluded.iv WHERE excluded.ts >= votes.ts";
@@ -30,7 +30,7 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                 let (id, stored): (i64, String) = tx.query_row(CHAT, params![&*chat, given, PUSH], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 *name = stored;
                 let m = row.media.as_ref();
-                let at = params![id, row.mine, row.text, row.id, row.ts as i64, row.kind as u8, m.map_or(0, |m| m.w), m.map_or(0, |m| m.h), m.map_or(0, |m| m.size as i64), m.map_or("", |m| m.mime.as_str()), m.map_or("", |m| m.hash.as_str()), m.map_or(&[][..], |m| m.desc.as_slice()), row.by, row.from];
+                let at = params![id, row.mine, row.text, row.id, row.ts as i64, row.kind as u8, m.map_or(0, |m| m.w), m.map_or(0, |m| m.h), m.map_or(0, |m| m.size as i64), m.map_or("", |m| m.mime.as_str()), m.map_or("", |m| m.hash.as_str()), m.map_or(&[][..], |m| m.desc.as_slice()), row.by, row.from, m.map_or("", |m| m.name.as_str())];
                 tx.execute(APPEND, at)?;
                 if let Some(m) = m.filter(|m| !m.hash.is_empty() && !m.thumb.is_empty()) {
                     tx.execute(THUMB, params![m.hash, m.thumb])?;
