@@ -55,16 +55,7 @@ impl Document {
 
 pub fn document(media: Option<&Media>, kind: Kind) -> Option<Document> {
     let media = media.filter(|m| kind == Kind::Document && !m.hash.is_empty())?;
-    let ext = std::path::Path::new(&media.name).extension().and_then(|e| e.to_str()).unwrap_or_default().to_uppercase();
-    Some(Document { name: media.name.clone(), ext, size: media.size, path: kept(&media.hash, &media.name).unwrap_or_default() })
-}
-
-fn human(bytes: u64) -> String {
-    match bytes {
-        b if b >= 1 << 30 => format!("{:.1} GB", b as f64 / f64::from(1 << 30)),
-        b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / f64::from(1 << 20)),
-        b => format!("{} KB", b.div_ceil(1 << 10)),
-    }
+    Some(Document { name: media.name.clone(), ext: utils::extension(&media.name), size: media.size, path: kept(&media.hash, &media.name).unwrap_or_default() })
 }
 
 fn fold(sink: &mut dyn PaintSink, text: &str, size: f32, width: f32) -> Vec<String> {
@@ -98,7 +89,7 @@ pub fn draw(sink: &mut dyn PaintSink, at: Rect, doc: &Document, k: f32, ink: Rgb
         sink.text(x, top + (i as f32 + 0.5) * step, name, 15.0 * k, ink);
     }
     let y = top + (count + 0.5) * step;
-    let size = human(doc.size);
+    let size = utils::size(doc.size);
     sink.text(x, y, &size, 12.0 * k, quiet);
     if doc.path.is_empty() {
         let (cx, cy) = match gutter {

@@ -1,3 +1,5 @@
+use sha2::Digest;
+
 use crate::theme;
 
 /// join classes
@@ -55,10 +57,36 @@ pub fn launch(target: String) {
 }
 
 #[must_use]
+pub fn size(bytes: u64) -> String {
+    match bytes {
+        b if b >= 1 << 30 => format!("{:.1} GB", b as f64 / f64::from(1 << 30)),
+        b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / f64::from(1 << 20)),
+        b => format!("{} KB", b.div_ceil(1 << 10)),
+    }
+}
+
+#[must_use]
 pub fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     bytes.iter().fold(String::new(), |mut out, b| {
         let _ = write!(out, "{b:02x}");
         out
     })
+}
+
+#[must_use]
+pub fn file_name(path: &str) -> String {
+    std::path::Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("file").to_string()
+}
+
+#[must_use]
+pub fn extension(name: &str) -> String {
+    std::path::Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or_default().to_uppercase()
+}
+
+#[must_use]
+pub fn fetch(source: &str, limit: u64, hash: &str) -> Option<Vec<u8>> {
+    let mut response = ureq::get(source).call().ok()?;
+    let bytes = response.body_mut().with_config().limit(limit).read_to_vec().ok()?;
+    (hex(&sha2::Sha256::digest(&bytes)) == hash).then_some(bytes)
 }

@@ -1,7 +1,5 @@
 use std::collections::HashMap;
 
-use sha2::{Digest, Sha256};
-
 use crate::backend::event::{self, Event};
 use crate::hub::Hub;
 use crate::storage;
@@ -67,10 +65,7 @@ pub fn finish(hub: Hub, file: &str, ok: bool) {
 }
 
 fn download(font: &Font) -> Option<()> {
-    let mut response = ureq::get(font.source).call().ok()?;
-    let bytes = response.body_mut().with_config().limit(LIMIT).read_to_vec().ok()?;
-    let digest = utils::hex(&Sha256::digest(&bytes));
-    (digest == font.hash).then_some(())?;
+    let bytes = utils::fetch(font.source, LIMIT, font.hash)?;
     let target = folder().join(font.file);
     let part = target.with_extension("part");
     std::fs::write(&part, bytes).ok()?;
