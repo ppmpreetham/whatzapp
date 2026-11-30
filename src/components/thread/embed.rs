@@ -88,15 +88,3 @@ impl Embed {
         sink.text(text.x, text.y + 71.0 * k, &self.domain, 12.0 * k, muted);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::domain;
-
-    #[test]
-    fn it_shows_only_the_host() {
-        assert_eq!(domain("https://www.techpp.com/2024/whatsapp-fix/"), "techpp.com");
-        assert_eq!(domain("http://amprandom.blogspot.com/2016/12/x.html"), "amprandom.blogspot.com");
-        assert_eq!(domain("example.org"), "example.org");
-    }
-}

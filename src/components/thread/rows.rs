@@ -51,7 +51,7 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     d[BORN_AT..TS_AT].copy_from_slice(&now_ms().to_le_bytes());
     d[TS_AT..].copy_from_slice(&(row.ts as u32).to_le_bytes());
     let id = v.get(n.wrapping_sub(1)).map_or(BASE, |m| m.id + 1);
-    style.pictures.extend(picture(row.media.as_ref(), &row.id).map(|p| (id, p)));
+    style.pictures.extend(picture(row.media.as_ref(), &row.id, row.kind).map(|p| (id, p)));
     style.embeds.extend(embed(row.link.as_ref()).map(|e| (id, e)));
     style.polls.extend(row.poll.map(|o| (id, o)));
     style.reactions.insert(id, row.reactions);
@@ -95,7 +95,7 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> u64 {
     style.keys.extend(rows.iter().enumerate().map(|(i, row)| (base + i as u64, row.id.clone())));
     style.names.extend(rows.iter().enumerate().filter(|(_, row)| !row.mine && !row.by.is_empty()).map(|(i, row)| (base + i as u64, Person { name: row.by.clone(), from: row.from.clone() })));
     style.reactions.extend(rows.iter().enumerate().map(|(i, row)| (base + i as u64, row.reactions.clone())));
-    style.pictures.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, picture(row.media.as_ref(), &row.id)?))));
+    style.pictures.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, picture(row.media.as_ref(), &row.id, row.kind)?))));
     style.embeds.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, embed(row.link.as_ref())?))));
     style.polls.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, row.poll.clone()?))));
     let bytes = messages.iter().map(|m| m.text.len() as u64).sum();

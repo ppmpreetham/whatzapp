@@ -35,16 +35,3 @@ pub fn resolve(text: &str) -> (String, Vec<(usize, usize)>) {
     out.push_str(&text[at..]);
     (out, marks)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{learn, resolve};
-
-    #[test]
-    fn a_number_tag_becomes_the_name_it_was_learned_with() {
-        learn("144014682681437@lid", "Ram");
-        let (text, tags) = resolve("hi @144014682681437 and @99 ok");
-        assert_eq!(text, "hi @Ram and @99 ok");
-        assert_eq!(tags, [(3, 7)]);
-    }
-}

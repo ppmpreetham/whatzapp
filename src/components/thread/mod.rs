@@ -10,6 +10,7 @@ mod menu;
 mod person;
 mod poll;
 mod rows;
+mod sticker;
 mod style;
 mod visit;
 

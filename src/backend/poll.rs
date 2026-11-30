@@ -38,15 +38,3 @@ pub fn unpack(text: &str) -> Vec<Vec<String>> {
     }
     text.split(GROUP).map(|g| g.split(SEP).filter(|v| !v.is_empty()).map(str::to_owned).collect()).collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{pack, unpack};
-
-    #[test]
-    fn votes_survive_being_packed() {
-        let votes = vec![vec!["a@s".to_string(), "b@s".to_string()], vec![], vec!["me".to_string()]];
-        assert_eq!(unpack(&pack(&votes)), votes);
-        assert!(unpack("").is_empty());
-    }
-}

@@ -16,31 +16,35 @@ pub struct Media {
     pub cached: bool,
 }
 
-fn picture(message: &wa::Message) -> Option<(String, Media)> {
-    let mut image = message.image_message.as_option()?.clone();
-    let thumb = image.jpeg_thumbnail.take().unwrap_or_default();
-    let hash = image.file_sha256.as_deref().unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect::<_>();
-    let text = image.caption.clone().unwrap_or_default();
-    let media = Media {
-        w: image.width.unwrap_or_default(),
-        h: image.height.unwrap_or_default(),
-        size: image.file_length.unwrap_or_default(),
-        mime: image.mimetype.clone().unwrap_or_default(),
-        hash,
-        desc: image.encode_to_vec(),
-        cached: !thumb.is_empty(),
-        thumb,
-    };
-    Some((text, media))
+macro_rules! media {
+    ($message:expr, $thumb:ident) => {{
+        let mut m = $message.clone();
+        let thumb = m.$thumb.take().unwrap_or_default();
+        Media {
+            w: m.width.unwrap_or_default(),
+            h: m.height.unwrap_or_default(),
+            size: m.file_length.unwrap_or_default(),
+            mime: m.mimetype.clone().unwrap_or_default(),
+            hash: m.file_sha256.as_deref().unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect(),
+            desc: m.encode_to_vec(),
+            cached: !thumb.is_empty(),
+            thumb,
+        }
+    }};
 }
 
 pub fn content(message: &wa::Message) -> Option<(Kind, String, Option<Media>)> {
-    let message = message.get_base_message();
+    let base = message.get_base_message();
+    let message = base.lottie_sticker_message.as_option().and_then(|wrapped| wrapped.message.as_option()).unwrap_or(base);
     let kind = Kind::of(message)?;
     Some(match kind {
         Kind::Text => (kind, message.text_content()?.to_string(), None),
         Kind::Poll => (kind, poll(message)?.0, None),
-        Kind::Image => picture(message).map(|(text, media)| (kind, text, Some(media)))?,
+        Kind::Image => {
+            let image = message.image_message.as_option()?;
+            (kind, image.caption.clone().unwrap_or_default(), Some(media!(image, jpeg_thumbnail)))
+        }
+        Kind::Sticker => (kind, String::new(), Some(media!(message.sticker_message.as_option()?, png_thumbnail))),
         _ => (kind, format!("[{kind}]"), None),
     })
 }

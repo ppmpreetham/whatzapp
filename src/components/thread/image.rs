@@ -1,10 +1,12 @@
 use blenderui::prelude::Signal;
 use blenderui::vlist::{ItemSource, List, VecSource};
 
+use super::sticker;
 use super::style::{now_ms, Style};
 use crate::backend::event;
+use crate::backend::kind::Kind;
 use crate::backend::media::Media;
-use crate::storage::media::{full, thumb};
+use crate::storage::media::{full, plain, thumb};
 
 const WIDE: f32 = 280.0;
 const TALL: f32 = 340.0;
@@ -19,14 +21,18 @@ pub struct Picture {
     pub full: bool,
     pub loading: bool,
     pub done: u32,
+    pub loose: bool,
 }
 
-pub fn picture(media: Option<&Media>, id: &str) -> Option<Picture> {
+pub fn picture(media: Option<&Media>, id: &str, kind: Kind) -> Option<Picture> {
     let media = media.filter(|m| !m.hash.is_empty())?;
-    let h = if media.w * media.h == 0 { WIDE } else { (WIDE * media.h as f32 / media.w as f32).min(TALL) };
+    let loose = kind == Kind::Sticker;
+    let wide = if loose { sticker::SIZE } else { WIDE };
+    let h = if media.w * media.h == 0 { wide } else { (wide * media.h as f32 / media.w as f32).min(TALL) };
     let sharp = full(&media.hash);
-    let path = sharp.clone().or_else(|| media.cached.then(|| thumb(&media.hash)).flatten()).unwrap_or_default();
-    Some(Picture { id: id.into(), path, w: WIDE, h, full: sharp.is_some(), loading: false, done: 0 })
+    let preview = if loose { plain(&media.hash) } else { thumb(&media.hash) };
+    let path = sharp.clone().or_else(|| preview.filter(|_| media.cached)).unwrap_or_default();
+    Some(Picture { id: id.into(), path, w: wide, h, full: sharp.is_some(), loading: false, done: 0, loose })
 }
 
 pub fn download(i: usize, list: &mut List<VecSource, Style>, jid: &str) {

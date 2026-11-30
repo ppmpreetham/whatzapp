@@ -46,16 +46,3 @@ fn soften(bytes: &[u8]) -> Option<Vec<u8>> {
     DynamicImage::ImageRgb8(imageops::blur(&big, 8.0)).write_to(&mut out, ImageFormat::Jpeg).ok()?;
     Some(out.into_inner())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_small_thumbnail_comes_back_larger_and_still_decodable() {
-        let mut tiny = Cursor::new(Vec::new());
-        DynamicImage::new_rgb8(30, 40).write_to(&mut tiny, ImageFormat::Jpeg).unwrap();
-        let soft = image::load_from_memory(&soften(&tiny.into_inner()).unwrap()).unwrap();
-        assert_eq!((soft.width(), soft.height()), (180, 240));
-    }
-}

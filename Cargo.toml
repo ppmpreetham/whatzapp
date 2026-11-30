@@ -23,7 +23,9 @@ whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "e634
 wacore = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "e634d245f71d66e2ae55f79ef714c4ca01615ed8" }
 qrcode = { version = "0.14.1", default-features = false }
 anyhow = "1.0.104"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+rasterlottie = { version = "0.2.4", default-features = false }
 log = "0.4.35"
 env_logger = "0.11.12"
 

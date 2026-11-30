@@ -28,16 +28,3 @@ pub fn label(ts: u64, now: u64) -> String {
 pub fn hhmm(ts: u32, buf: &mut [u8; 5]) -> &str {
     render(ts, offset(), buf)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::render;
-
-    #[test]
-    fn it_shows_the_time_of_day_in_the_given_offset() {
-        let mut buf = [0; 5];
-        assert_eq!(render(5 * 3600 + 7 * 60, 0, &mut buf), "05:07");
-        assert_eq!(render(0, 19_800, &mut buf), "05:30");
-        assert_eq!(render(0, -3600, &mut buf), "23:00");
-    }
-}

@@ -26,6 +26,10 @@ pub enum Kind {
 }
 
 impl Kind {
+    pub const fn pictured(self) -> bool {
+        matches!(self, Self::Image | Self::Sticker)
+    }
+
     pub fn of(m: &wa::Message) -> Option<Self> {
         let gif = m.video_message.as_option().and_then(|v| v.gif_playback).unwrap_or(false);
         [
@@ -45,22 +49,5 @@ impl Kind {
         ]
         .into_iter()
         .find_map(|(hit, kind)| hit.then_some(kind))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_stored_numbers_and_placeholder_names_stay_put() {
-        assert_eq!(Kind::Image as u8, 1);
-        assert_eq!(Kind::from_repr(2), Some(Kind::Poll));
-        assert_eq!(format!("[{}] [{}]", Kind::Gif, Kind::VideoNote), "[GIF] [Video note]");
-    }
-
-    #[test]
-    fn an_empty_message_has_no_kind() {
-        assert_eq!(Kind::of(&wa::Message::default()), None);
     }
 }

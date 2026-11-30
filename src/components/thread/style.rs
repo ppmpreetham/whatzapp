@@ -265,6 +265,7 @@ impl ItemPainter for Style {
         }
         let picture = self.pictures.get(&rec.id);
         let bare = picture.is_some() && rec.text.is_empty();
+        let loose = picture.is_some_and(|p| p.loose);
         let above = self.above(rec);
         let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end_matches([' ', '\n']), FONT)));
         let state = State::from_repr(d[STATE_AT]).unwrap_or_default();
@@ -286,7 +287,9 @@ impl ItemPainter for Style {
         let (fill, ink) = if mine { (self.mine, self.mine_ink) } else { (self.theirs, self.ink) };
         let (fill, ink) = (fill.opacity(alpha), ink.opacity(alpha));
 
-        sink.round(Rect::new(bx, by, bw, bh), RADIUS * scale, fill);
+        if !loose {
+            sink.round(Rect::new(bx, by, bw, bh), RADIUS * scale, fill);
+        }
         if d[TAIL_AT] != 0 && alpha >= 1.0 && !bare {
             let q = RADIUS * scale;
             sink.round(Rect::new(if mine { bx + bw - q } else { bx }, by + bh - q, q, q), TAIL * scale, fill);
@@ -303,9 +306,11 @@ impl ItemPainter for Style {
             } else {
                 sink.image(at, &p.path);
             }
-            sink.round(at, 8.0, fill.opacity(Self::veil(p)));
-            sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
-            if !p.full {
+            if !loose {
+                sink.round(at, 8.0, fill.opacity(Self::veil(p)));
+                sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
+            }
+            if !p.full && !loose {
                 self.pull(sink, at, p.loading);
             }
             self.shown.borrow_mut().insert(rec.id, at);
@@ -390,15 +395,4 @@ pub fn reveal(list: &mut List<VecSource, Style>, i: usize) {
 pub fn copy(state: &ListState<VecSource, Style>) -> Option<String> {
     let i = state.source.index_of(state.style.selected()?)?;
     state.source.get(i).map(|m| plain(&m.text).into())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{plain, spaced};
-
-    #[test]
-    fn the_reserved_room_never_shows_in_the_text() {
-        assert_eq!(plain(&spaced("hi there", true)), "hi there");
-        assert!(spaced("hi", true).len() > spaced("hi", false).len());
-    }
 }

@@ -5,6 +5,7 @@ use blenderui::vlist::{ItemSource, VecSource};
 
 use super::image::arrived;
 use super::mention;
+use super::sticker;
 use super::style::plain;
 use super::rows::{append, balloted, mark, new_thread, prepend, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
@@ -81,6 +82,9 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
         mention::learn(&chat.jid, &chat.name);
     }
     let fresh = row.ts >= chat.ts;
+    if sticker::wanted(&row) {
+        event::download(&chat.jid, &row.id);
+    }
     if !row.from.is_empty() && avatars::want(&row.from) {
         event::avatars(vec![row.from.as_str().into()]);
     }

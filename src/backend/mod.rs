@@ -3,6 +3,7 @@ mod bot;
 pub mod event;
 pub mod init;
 pub mod link;
+pub mod lottie;
 mod journal;
 pub mod kind;
 pub mod media;
