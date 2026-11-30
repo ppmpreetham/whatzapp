@@ -51,6 +51,9 @@ pub fn plain(text: &str) -> &str {
 }
 
 pub(super) fn spaced(text: &str, mine: bool) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
     format!("{text} {}", FIGURE.to_string().repeat(FIGURES[usize::from(mine)]))
 }
 
@@ -203,7 +206,11 @@ impl Style {
     }
 
     fn above(&self, rec: &Record<'_>) -> f32 {
-        self.pictures.get(&rec.id).map(|p| p.h).or_else(|| self.card(rec).map(Embed::height)).map_or(0.0, |h| h + INSET - PAD_Y + UNDER)
+        match self.pictures.get(&rec.id) {
+            Some(p) if rec.text.is_empty() => p.h + 2.0 * INSET - 2.0 * PAD_Y - LINE,
+            Some(p) => p.h + INSET - PAD_Y + UNDER,
+            None => self.card(rec).map_or(0.0, |e| e.height() + INSET - PAD_Y + UNDER),
+        }
     }
 
     const fn selected(&self) -> Option<u64> {
@@ -221,7 +228,9 @@ impl Measurer for Style {
     }
 
     fn wrap_width(&self, rec: &Record<'_>, list_width: f32) -> f32 {
-        ((list_width - SCROLLBAR_WIDTH - 2.0 * SIDE - self.indent(rec)) * WIDEST - 2.0 * PAD_X).max(40.0)
+        let room = ((list_width - SCROLLBAR_WIDTH - 2.0 * SIDE - self.indent(rec)) * WIDEST - 2.0 * PAD_X).max(40.0);
+        let media = self.pictures.get(&rec.id).map(|p| p.w).or_else(|| self.card(rec).map(|_| CARD));
+        media.map_or(room, |w| (w + 2.0 * INSET - 2.0 * PAD_X).min(room))
     }
 
     fn chrome(&self, rec: &Record<'_>) -> f32 {
@@ -241,6 +250,7 @@ impl ItemPainter for Style {
             sink.fill(r, self.pal.sel.opacity(0.25));
         }
         let picture = self.pictures.get(&rec.id);
+        let bare = picture.is_some() && rec.text.is_empty();
         let above = self.above(rec);
         let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end_matches([' ', '\n']), FONT)));
         let state = State::from_repr(d[STATE_AT]).unwrap_or_default();
@@ -263,7 +273,7 @@ impl ItemPainter for Style {
         let (fill, ink) = (fill.opacity(alpha), ink.opacity(alpha));
 
         sink.round(Rect::new(bx, by, bw, bh), RADIUS * scale, fill);
-        if d[TAIL_AT] != 0 && alpha >= 1.0 {
+        if d[TAIL_AT] != 0 && alpha >= 1.0 && !bare {
             let q = RADIUS * scale;
             sink.round(Rect::new(if mine { bx + bw - q } else { bx }, by + bh - q, q, q), TAIL * scale, fill);
         }
@@ -299,16 +309,20 @@ impl ItemPainter for Style {
         if !hot.is_empty() {
             self.links.borrow_mut().insert(rec.id, hot);
         }
-        let last = by + (PAD_Y + above + LINE * (lines.count() as f32 - 0.5)) * scale;
-        let end = bx + bw - PAD_X * scale;
+        let (end, last) = if bare { (bx + bw - (INSET + 12.0) * scale, by + bh - (INSET + 15.0) * scale) } else { (bx + bw - PAD_X * scale, by + (PAD_Y + above + LINE * (lines.count() as f32 - 0.5)) * scale) };
+        let dim = if bare { Rgba::new(1.0, 1.0, 1.0, 0.9) } else { self.muted };
+        let span = (if ticked { TICKS } else { 0.0 } + stamp_w) * scale;
+        if bare && !stamp.is_empty() {
+            sink.round(Rect::new(end - span - 6.0 * scale, last - 9.0 * scale, span + 12.0 * scale, 18.0 * scale), 9.0 * scale, Rgba::new(0.0, 0.0, 0.0, 0.45));
+        }
         if !stamp.is_empty() {
-            sink.text(end - (if ticked { TICKS } else { 0.0 } + stamp_w) * scale, last, stamp, SMALL * scale, self.muted.opacity(alpha));
+            sink.text(end - span, last, stamp, SMALL * scale, dim.opacity(alpha));
         }
         if ticked {
             let (count, tick) = match state {
-                State::Sent => (1, self.muted),
+                State::Sent => (1, dim),
                 State::Read => (2, self.read),
-                _ => (2, self.muted),
+                _ => (2, dim),
             };
             ticks(sink, end, last, count, tick);
         }

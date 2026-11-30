@@ -57,6 +57,6 @@ mod tests {
     #[test]
     fn only_long_numbers_after_an_at_sign_are_tags() {
         assert_eq!(tags("hi @99 and @144014682681437 ok").len(), 1);
-        assert_eq!(retag("yo @144014682681437 wya", ["919876543210".to_string()]), "yo @919876543210 nga wya");
+        assert_eq!(retag("yo @144014682681437 wya", ["919876543210".to_string()]), "yo @919876543210 wya");
     }
 }

@@ -85,15 +85,15 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
         event::avatars(vec![row.from.as_str().into()]);
     }
     chat.ts = chat.ts.max(row.ts);
-    let (id, by): (String, String) = (row.id.clone(), row.by.as_str().into());
+    let (id, by, kind) = (row.id.clone(), String::from(row.by.as_str()), row.kind);
     let (record, text) = chat.thread.update(cx, |state, cx| {
         append(state, row);
         cx.notify();
         let last = state.source.len() - 1;
-        (state.source.id_at(last), state.source.get(last).map(|m| SharedString::from(plain(&m.text).to_string())))
+        (state.source.id_at(last), state.source.get(last).map(|m| plain(&m.text).to_string()))
     });
     if let (true, Some(text)) = (fresh, text) {
-        chat.last = text;
+        chat.last = if text.is_empty() { kind.to_string() } else { text }.into();
         chat.by = by;
     }
     if let (Some(record), false) = (record, id.is_empty()) {

@@ -19,7 +19,7 @@ fn picture(message: &wa::Message) -> Option<(String, Media)> {
     let mut image = message.image_message.as_option()?.clone();
     let thumb = image.jpeg_thumbnail.take().unwrap_or_default();
     let hash = image.file_sha256.as_deref().unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect::<_>();
-    let text = image.caption.as_deref().filter(|c| !c.is_empty()).unwrap_or("Photo").to_string();
+    let text = image.caption.clone().unwrap_or_default();
     let media = Media {
         w: image.width.unwrap_or_default(),
         h: image.height.unwrap_or_default(),

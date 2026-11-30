@@ -6,6 +6,7 @@ use whatsapp_rust::prelude::*;
 pub enum Kind {
     #[default]
     Text,
+    #[strum(to_string = "Photo")]
     Image,
     Poll,
     Sticker,
