@@ -16,7 +16,8 @@ impl Session {
             (_, Event::Qr(code)) => Self::Pairing(code),
             (_, Event::Connected) => Self::Online { offline: false },
             (_, Event::LoggedOut) => Self::Starting,
-            (Self::Online { .. }, Event::Offline) => Self::Online { offline: true },
+            (Self::Starting, Event::Cached) => Self::Online { offline: false },
+            (Self::Online { .. }, Event::Offline | Event::Failed(_)) => Self::Online { offline: true },
             (_, Event::Failed(reason)) => Self::Failed(reason),
             (session, _) => session,
         }
@@ -44,6 +45,13 @@ mod tests {
         assert_eq!(Session::Online { offline: false }.next(Event::Offline), Session::Online { offline: true });
         assert_eq!(Session::Starting.next(Event::Offline), Session::Starting);
         assert_eq!(Session::Pairing("a".into()).next(Event::Offline), Session::Pairing("a".into()));
+    }
+
+    #[test]
+    fn cached_chats_open_quietly_and_survive_a_failed_connect() {
+        let s = Session::Starting.next(Event::Cached);
+        assert_eq!(s, Session::Online { offline: false });
+        assert_eq!(s.next(Event::Failed("net".into())), Session::Online { offline: true });
     }
 
     #[test]

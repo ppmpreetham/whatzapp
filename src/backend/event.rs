@@ -7,6 +7,7 @@ use super::model::{Row, State};
 pub enum Event {
     Qr(String),
     Connected,
+    Cached,
     LoggedOut,
     Offline,
     Failed(String),

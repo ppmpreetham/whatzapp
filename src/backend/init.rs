@@ -13,7 +13,14 @@ const MAX_WAIT: u64 = 30;
 pub fn start() -> Option<UnboundedReceiver<Event>> {
     let (events, outbox) = event::channel()?;
     db::migrate();
-    messages::replay().for_each(emit);
+    let mut cached = false;
+    messages::replay().for_each(|event| {
+        cached |= matches!(event, Event::Message { .. });
+        emit(event);
+    });
+    if cached {
+        emit(Event::Cached);
+    }
     db::index();
     std::thread::spawn(move || supervise(outbox));
     Some(events)

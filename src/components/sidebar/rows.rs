@@ -15,6 +15,7 @@ const AVATAR: f32 = 48.0;
 const GAP: f32 = 16.0;
 const TITLE: f32 = 16.0;
 const PREVIEW: f32 = 14.0;
+const PIN: f32 = 16.0;
 
 pub struct Rows {
     pal: Palette,
@@ -95,7 +96,8 @@ impl ItemPainter for Rows {
         }
         let (ax, ay) = (card.x + PAD, card.y + PAD);
         sink.round(Rect::new(ax, ay, AVATAR, AVATAR), AVATAR / 2.0, self.chip);
-        let (preview, avatar) = std::str::from_utf8(rec.data).unwrap_or("").split_once('\0').unwrap_or_default();
+        let mut parts = std::str::from_utf8(rec.data).unwrap_or("").split('\0');
+        let (preview, avatar, pinned) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next() == Some("1"));
         if avatar.is_empty() {
             let letter: String = rec.text.chars().next().map_or_else(|| "?".into(), |c| c.to_uppercase().collect());
             let lw = sink.text_width(&letter, 18.0);
@@ -108,8 +110,12 @@ impl ItemPainter for Rows {
         let room = card.x + card.w - PAD - x;
         let title = fit(sink, rec.text, TITLE, room);
         sink.text(x, ay + 12.0, &title, TITLE, self.ink);
-        let preview = fit(sink, preview, PREVIEW, room);
+        let beside = if pinned { PIN + PAD } else { 0.0 };
+        let preview = fit(sink, preview, PREVIEW, room - beside);
         sink.text(x, ay + 38.0, &preview, PREVIEW, self.muted);
+        if pinned {
+            sink.image(Rect::new(card.x + card.w - PAD - PIN, ay + 38.0 - PIN / 2.0, PIN, PIN), "public/icons/pin.svg");
+        }
     }
 
     fn skeleton(&self, sink: &mut dyn PaintSink, r: Rect, _: Option<&Record<'_>>) {

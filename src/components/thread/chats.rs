@@ -83,7 +83,7 @@ fn redraw(chats: &mut Chats, cx: &mut App, lo: usize, hi: usize) {
     let sidebar = *chats.sidebar.get_or_insert_with(|| sidebar::new(cx, chats.selected));
     sidebar.update(cx, |state, cx| {
         for (k, chat) in chats.list.iter().enumerate().take(hi + 1).skip(lo) {
-            sidebar::sync(state, k, &chat.name, &chat.last, &chat.avatar);
+            sidebar::sync(state, k, &chat.name, &chat.last, &chat.avatar, chat.pinned);
         }
         cx.notify();
     });
@@ -114,7 +114,7 @@ pub fn rename(chats: &mut Chats, cx: &mut App, jid: &str, name: &str) {
         let chat = &mut chats.list[at];
         chat.name = tidy(name);
         sidebar.update(cx, |state, cx| {
-            sidebar::sync(state, at, &chat.name, &chat.last, &chat.avatar);
+            sidebar::sync(state, at, &chat.name, &chat.last, &chat.avatar, chat.pinned);
             cx.notify();
         });
     }
@@ -168,7 +168,7 @@ pub fn avatar(chats: &mut Chats, cx: &mut App, jid: &str, path: String) {
         let chat = &mut chats.list[at];
         chat.avatar = path.into();
         sidebar.update(cx, |state, cx| {
-            sidebar::sync(state, at, &chat.name, &chat.last, &chat.avatar);
+            sidebar::sync(state, at, &chat.name, &chat.last, &chat.avatar, chat.pinned);
             cx.notify();
         });
     }

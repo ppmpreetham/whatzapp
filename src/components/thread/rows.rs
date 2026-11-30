@@ -55,7 +55,7 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     let _ = view.appended(1, bytes);
 }
 
-pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> Option<u64> {
+pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> u64 {
     let List { source: v, view, style, .. } = list;
     let base = v.get(0).map_or(BASE, |m| m.id) - rows.len() as u64;
     let sender = |i: usize| rows.get(i).map(|r| u16::from(r.mine)).or_else(|| v.get(0).filter(|_| i == rows.len()).map(|m| m.sender));
@@ -79,7 +79,7 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> Option
     let bytes = messages.iter().map(|m| m.text.len() as u64).sum();
     v.prepend(messages);
     let _ = view.prepended(rows.len(), bytes);
-    Some(base)
+    base
 }
 
 pub(super) fn tallied(list: &mut List<VecSource, Style>, record: u64, counts: Vec<(String, u32)>) {

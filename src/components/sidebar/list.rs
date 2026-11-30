@@ -2,6 +2,7 @@ use blenderui::prelude::*;
 use blenderui::vlist::{Align, ItemSource, List, ListState, Message, Options, VecSource};
 
 use super::rows::Rows;
+use crate::storage::avatars;
 
 const PREVIEW_CHARS: usize = 100;
 
@@ -41,24 +42,24 @@ pub fn chat(list: &List<VecSource, Rows>, item: usize) -> Option<usize> {
     list.source.get(item).map(|m| m.id as usize - 1)
 }
 
-fn row(last: &str, avatar: &str) -> Vec<u8> {
+fn row(last: &str, avatar: &str, pinned: bool) -> Vec<u8> {
     let preview: String = last.lines().next().unwrap_or("").chars().take(PREVIEW_CHARS).collect();
-    format!("{preview}\0{}", crate::storage::avatars::round(avatar)).into_bytes()
+    format!("{preview}\0{}\0{}", avatars::round(avatar), u8::from(pinned)).into_bytes()
 }
 
-pub fn show(list: &mut List<VecSource, Rows>, at: usize, name: &str, last: &str, avatar: &str) {
-    list.source.push(Message { id: at as u64 + 1, text: name.into(), data: row(last, avatar), ..Message::default() });
+pub fn show(list: &mut List<VecSource, Rows>, at: usize, name: &str, last: &str, avatar: &str, pinned: bool) {
+    list.source.push(Message { id: at as u64 + 1, text: name.into(), data: row(last, avatar, pinned), ..Message::default() });
     let _ = list.view.appended(1, name.len() as u64);
 }
 
-pub fn sync(list: &mut List<VecSource, Rows>, at: usize, name: &str, last: &str, avatar: &str) {
+pub fn sync(list: &mut List<VecSource, Rows>, at: usize, name: &str, last: &str, avatar: &str, pinned: bool) {
     if at == list.source.len() {
-        show(list, at, name, last, avatar);
+        show(list, at, name, last, avatar, pinned);
     } else {
         if let Some(old) = list.source.get(at).filter(|m| m.text != name).map(|m| m.text.len() as u64) {
             list.source.set_text(at, name);
             list.view.edited(at, old, name.len() as u64);
         }
-        list.source.set_data(at, &row(last, avatar));
+        list.source.set_data(at, &row(last, avatar, pinned));
     }
 }

@@ -16,12 +16,12 @@ pub struct Flag {
     pub label: &'static str,
     pub hint: &'static str,
     default: bool,
-    parent: Option<&'static Flag>,
+    parent: Option<&'static Self>,
     cell: AtomicU8,
 }
 
 impl Flag {
-    const fn new(name: &'static str, label: &'static str, hint: &'static str, default: bool, parent: Option<&'static Flag>) -> Self {
+    const fn new(name: &'static str, label: &'static str, hint: &'static str, default: bool, parent: Option<&'static Self>) -> Self {
         Self { name, label, hint, default, parent, cell: AtomicU8::new(UNKNOWN) }
     }
 
