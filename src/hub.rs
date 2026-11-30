@@ -8,6 +8,7 @@ use crate::components::conversation::{Find, Shortcode};
 use crate::components::sidebar::{filter, Sidebar, Tab};
 use crate::components::thread::Chats;
 use crate::fonts::{self, Phase};
+use crate::icons;
 use crate::prefs::{self, Embed};
 
 #[derive(Clone, Copy)]
@@ -30,6 +31,8 @@ pub struct Hub {
     pub embed: Signal<Embed>,
     pub prefs: Signal<u32>,
     pub fonts: Signal<HashMap<String, Phase>>,
+    pub icons: Signal<HashMap<String, Phase>>,
+    pub pack: Signal<String>,
 }
 
 impl Hub {
@@ -54,6 +57,8 @@ impl Hub {
             embed: use_signal(prefs::embed()),
             prefs: use_signal(0),
             fonts: use_signal(fonts::phases()),
+            icons: use_signal(icons::phases()),
+            pack: use_signal(icons::chosen()),
         }
     }
 

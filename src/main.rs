@@ -8,6 +8,7 @@ pub mod utils;
 pub mod pages;
 
 mod fonts;
+mod icons;
 mod hub;
 mod prefs;
 mod theme;

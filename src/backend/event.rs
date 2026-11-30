@@ -25,6 +25,7 @@ pub enum Event {
     Sync(u32),
     Older { chat: String, rows: Vec<Row>, loaded: usize },
     Backfilled(String),
+    Pack { id: String, ok: bool },
     Vote { chat: String, poll: String, voter: String, ts: u64, payload: Vec<u8>, iv: Vec<u8> },
     Votes { chat: String, id: String, votes: Vec<Vec<String>> },
     Font { file: String, ok: bool },

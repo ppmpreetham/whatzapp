@@ -2,10 +2,11 @@ use blenderui::prelude::*;
 
 use super::fonts::Fonts;
 use super::general::General;
+use super::icons::Icons;
 use crate::hub::Hub;
 use crate::theme;
 
-const TABS: [&str; 2] = ["General", "Fonts"];
+const TABS: [&str; 3] = ["General", "Fonts", "Icons"];
 
 #[component]
 pub fn Settings(hub: Hub) {
@@ -27,7 +28,8 @@ pub fn Settings(hub: Hub) {
                     </div>
                     {match tab.get() {
                         0 => rsx! { <General hub={hub} /> },
-                        _ => rsx! { <Fonts hub={hub} /> },
+                        1 => rsx! { <Fonts hub={hub} /> },
+                        _ => rsx! { <Icons hub={hub} /> },
                     }}
                 </div>
             </div>

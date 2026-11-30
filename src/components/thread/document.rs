@@ -5,6 +5,7 @@ use super::style::{Style, SMALL};
 use crate::backend::event;
 use crate::backend::kind::Kind;
 use crate::backend::media::Media;
+use crate::icons;
 use crate::storage::media::kept;
 use crate::utils;
 
@@ -21,21 +22,6 @@ const GAP: f32 = 10.0;
 const PILL: Rgba = Rgba::new(0.2, 0.25, 0.33, 1.0);
 const WHITE: Rgba = Rgba::new(1.0, 1.0, 1.0, 1.0);
 
-struct Look {
-    exts: &'static [&'static str],
-    icon: &'static str,
-}
-
-const LOOKS: [Look; 6] = [
-    Look { exts: &["pdf"], icon: "pdf" },
-    Look { exts: &["doc", "docx", "odt", "rtf"], icon: "word" },
-    Look { exts: &["xls", "xlsx", "ods", "csv"], icon: "excel" },
-    Look { exts: &["ppt", "pptx", "odp"], icon: "powerpoint" },
-    Look { exts: &["zip", "rar", "7z", "tar", "gz"], icon: "zip" },
-    Look { exts: &["txt", "md", "log"], icon: "text" },
-];
-const OTHER: Look = Look { exts: &[], icon: "file" };
-
 pub struct Document {
     name: String,
     ext: String,
@@ -46,10 +32,6 @@ pub struct Document {
 impl Document {
     pub fn arrived(&mut self, path: String) {
         self.path = path;
-    }
-
-    fn look(&self) -> &'static Look {
-        LOOKS.iter().find(|l| l.exts.iter().any(|e| e.eq_ignore_ascii_case(&self.ext))).unwrap_or(&OTHER)
     }
 }
 
@@ -71,11 +53,11 @@ pub fn area(bubble: Rect, k: f32) -> Rect {
 }
 
 pub fn draw(sink: &mut dyn PaintSink, at: Rect, doc: &Document, k: f32, ink: Rgba, quiet: Rgba, gutter: Option<f32>) {
-    let (look, ext) = (doc.look(), &doc.ext);
+    let ext = &doc.ext;
     let mid = at.y + at.h / 2.0;
     let tile = Rect::new(at.x, at.y, TILE * k, TILE * k);
     sink.round(tile, 12.0 * k, ink.opacity(0.1));
-    sink.image(Rect::new(tile.x + 10.0 * k, tile.y + 10.0 * k, 36.0 * k, 36.0 * k), &format!("public/icons/files/{}.svg", look.icon));
+    sink.image(Rect::new(tile.x + 10.0 * k, tile.y + 10.0 * k, 36.0 * k, 36.0 * k), &icons::path(&doc.name));
     if !ext.is_empty() {
         let pill = sink.text_width(ext, 10.0 * k) + 10.0 * k;
         sink.round(Rect::new(tile.x + tile.w + 6.0 * k - pill, tile.y + tile.h + (HANG - PILL_H) * k, pill, PILL_H * k), PILL_H / 2.0 * k, PILL);

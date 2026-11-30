@@ -1,5 +1,7 @@
+mod choice;
 mod fonts;
 mod general;
+mod icons;
 mod modal;
 mod row;
 mod sample;

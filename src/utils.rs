@@ -85,6 +85,11 @@ pub fn extension(name: &str) -> String {
 }
 
 #[must_use]
+pub fn mime(name: &str) -> String {
+    mime_guess::from_path(name).first_or_octet_stream().to_string()
+}
+
+#[must_use]
 pub fn fetch(source: &str, limit: u64, hash: &str) -> Option<Vec<u8>> {
     let mut response = ureq::get(source).call().ok()?;
     let bytes = response.body_mut().with_config().limit(limit).read_to_vec().ok()?;

@@ -33,6 +33,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Me(path) => hub.me.set(path),
         Event::Votes { chat, id, votes } => inbox.update(|c| ballots(c, cx, &chat, &id, votes)),
         Event::Vote { .. } => {}
+        Event::Pack { id, ok } => crate::icons::finish(hub, cx, &id, ok),
         Event::Tally { chat, id, counts } => inbox.update(|c| tally(c, cx, &chat, &id, counts)),
         Event::Reaction { .. } => {}
         Event::Image { chat, id, path } => inbox.update(|c| arrive(c, cx, &chat, &id, path)),
