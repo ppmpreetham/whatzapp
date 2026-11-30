@@ -10,13 +10,14 @@ use crate::components::thread::{anchor, copy, download, hover, select, visit, zo
 pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
     let open = use_signal(None::<Anchor>);
+    let pointing = use_signal(false);
     let hitting = jid.clone();
     let beat = use_motion_value(0.0);
     let _ = beat.get();
     use_effect!(move || open.set(None), [chat]);
 
     rsx! {
-        <div class="relative flex-1 min-h-0">
+        <div class={if pointing.get() { "relative flex-1 min-h-0 cursor-pointer" } else { "relative flex-1 min-h-0" }}>
             {match thread {
                 Some(thread) => rsx! { {variable_list(&thread)
                     .on_item_click(select)
@@ -33,6 +34,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
                         }
                     })
                     .on_item_hover(move |i, list| if open.get().is_none() { hover(i, list) })
+                    .on_part_hover(move |part| if pointing.get() != (part != 0) { pointing.set(part != 0) })
                     .on_copy(copy)
                     .on_view_change(move |info| if let (0, Some(jid)) = (info.range.start, &jid) { event::older(jid, info.count) })
                     .size_full()} },

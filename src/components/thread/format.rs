@@ -2,6 +2,8 @@ use std::ops::Range;
 
 use blenderui::vlist::{PaintSink, Rect, Rgba};
 
+use super::style::LINK;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
     Bold,
@@ -35,9 +37,14 @@ fn links(marked: &[Span]) -> impl Iterator<Item = &Span> {
     marked.iter().filter(|s| s.style == Style::Link)
 }
 
-pub fn link(text: &str, nth: usize) -> Option<&str> {
-    let marked = spans(text);
-    links(&marked).nth(nth).map(|s| &text[s.range.start..s.range.end])
+pub fn link<'a>(text: &'a str, marked: &[Span], nth: usize) -> Option<&'a str> {
+    links(marked).nth(nth).map(|s| &text[s.range.start..s.range.end])
+}
+
+pub fn marked(text: &str, tags: &[(usize, usize)]) -> Vec<Span> {
+    let mut found = spans(text);
+    found.extend(tags.iter().map(|&(a, b)| Span { range: a..b, style: Style::Mention }));
+    found
 }
 
 pub fn spans(text: &str) -> Vec<Span> {
@@ -107,14 +114,22 @@ const fn dim(span: &Span, at: usize) -> bool {
     matches!(span.style, Style::Quote | Style::Bullet | Style::Number) || (edge > 0 && (at < span.range.start + edge || at >= span.range.end - edge))
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x: f32, cy: f32, size: f32, ink: Rgba, link: Rgba, shade: Rgba, hot: &mut Vec<(Rect, u32)>) {
+#[derive(Clone, Copy)]
+pub struct Inks {
+    pub text: Rgba,
+    pub link: Rgba,
+    pub shade: Rgba,
+}
+
+pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x: f32, cy: f32, size: f32, inks: &Inks) -> Vec<(Rect, u32)> {
+    let Inks { text: ink, link, shade } = *inks;
+    let mut hot = Vec::new();
     let from = line.as_ptr() as usize - text.as_ptr() as usize;
     let to = from + line.len();
     let here: Vec<&Span> = marked.iter().filter(|s| s.range.start < to && s.range.end > from).collect();
     if here.is_empty() {
         sink.text(x, cy, line, size, ink);
-        return;
+        return hot;
     }
     let mut cuts = vec![from, to];
     for s in &here {
@@ -134,7 +149,7 @@ pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x
         let piece = &text[a..b];
         let width = sink.text_width(piece, size);
         if let Some(k) = on.iter().find(|s| s.style == Style::Link).and_then(|l| links(marked).position(|s| std::ptr::eq(s, **l))) {
-            hot.push((Rect::new(x, cy - size * 0.7, width, size * 1.4), k as u32));
+            hot.push((Rect::new(x, cy - size * 0.7, width, size * 1.4), LINK + k as u32));
         }
         if let (Some(style), false) = (marker, show) {
             match style {
@@ -168,4 +183,5 @@ pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x
         }
         x += width;
     }
+    hot
 }

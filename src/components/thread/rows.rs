@@ -2,6 +2,7 @@ use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, List, ListState, ListView, Message, Options, VecSource, FLAG_HEADER};
 
 use super::embed::embed;
+use super::format;
 use super::image::picture;
 use super::{mention, person};
 use super::person::Person;
@@ -58,8 +59,9 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     if sender > MINE {
         style.names.insert(id, Person { name: row.by, from: row.from });
     }
-    if !tags.is_empty() {
-        style.tags.insert(id, tags);
+    let marks = format::marked(&text, &tags);
+    if !marks.is_empty() {
+        style.marks.insert(id, marks);
     }
     v.push(Message { id, sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
     let _ = view.appended(1, bytes);
@@ -75,8 +77,9 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> u64 {
         .map(|(i, row)| {
             mention::learn(&row.from, &row.by);
             let (text, tags) = mention::resolve(&row.text);
-            if !tags.is_empty() {
-                style.tags.insert(base + i as u64, tags);
+            let marks = format::marked(&text, &tags);
+            if !marks.is_empty() {
+                style.marks.insert(base + i as u64, marks);
             }
             let mut d = Data::default();
             d[TAIL_AT] = u8::from(sender(i + 1) != sender(i));

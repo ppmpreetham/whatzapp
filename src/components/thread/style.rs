@@ -103,7 +103,7 @@ pub struct Style {
     pub(super) reactions: HashMap<u64, Vec<(String, u32)>>,
     pub(super) keys: HashMap<u64, String>,
     pub(super) names: HashMap<u64, Person>,
-    pub(super) tags: HashMap<u64, Vec<(usize, usize)>>,
+    pub(super) marks: HashMap<u64, Vec<format::Span>>,
     pub(super) hovered: Option<u64>,
     shown: RefCell<HashMap<u64, Rect>>,
     links: RefCell<HashMap<u64, Vec<(Rect, u32)>>>,
@@ -128,7 +128,7 @@ impl Style {
             reactions: HashMap::new(),
             keys: HashMap::new(),
             names: HashMap::new(),
-            tags: HashMap::new(),
+            marks: HashMap::new(),
             hovered: None,
             shown: RefCell::new(HashMap::new()),
             links: RefCell::new(HashMap::new()),
@@ -258,6 +258,7 @@ impl ItemPainter for Style {
             let q = RADIUS * scale;
             sink.round(Rect::new(if mine { bx + bw - q } else { bx }, by + bh - q, q, q), TAIL * scale, fill);
         }
+        let mut hot = Vec::new();
         if let (Some(who), true, true) = (self.names.get(&rec.id), d[TAIL_AT] != 0, prefs::PEOPLE.get()) {
             let at = Rect::new(r.x + SIDE, by + bh - PERSON, PERSON, PERSON);
             avatars::face(&who.from, |path| face::draw(sink, at, &who.name, path, INITIAL));
@@ -278,13 +279,13 @@ impl ItemPainter for Style {
         } else if let Some(e) = self.card(rec) {
             let at = Rect::new(bx + INSET * scale, by + INSET * scale, bw - 2.0 * INSET * scale, e.height() * scale);
             e.draw(sink, at, scale, ink, self.muted);
+            hot.push((at, LINK));
             sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
         }
-        let mut marked = format::spans(rec.text);
-        marked.extend(self.tags.get(&rec.id).into_iter().flatten().map(|&(a, b)| format::Span { range: a..b, style: format::Style::Mention }));
-        let mut hot = Vec::new();
+        let marked = self.marks.get(&rec.id).map_or(&[][..], Vec::as_slice);
+        let inks = format::Inks { text: ink, link: self.read, shade: self.muted };
         for i in 0..lines.count() {
-            format::draw(sink, &marked, rec.text, lines.line(rec.text, i), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, ink, self.read, self.muted, &mut hot);
+            hot.extend(format::draw(sink, marked, rec.text, lines.line(rec.text, i), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, &inks));
         }
         if !hot.is_empty() {
             self.links.borrow_mut().insert(rec.id, hot);
@@ -322,7 +323,7 @@ impl ItemPainter for Style {
             Some(p) if p.full => 3,
             Some(_) => 1,
             None if self.hovered == Some(rec.id) && over(&self.buttons) => 2,
-            None => self.links.borrow().get(&rec.id).and_then(|v| v.iter().find(|(r, _)| inside(r))).map_or(0, |&(_, k)| LINK + k),
+            None => self.links.borrow().get(&rec.id).and_then(|v| v.iter().find(|(r, _)| inside(r))).map_or(0, |&(_, part)| part),
         }
     }
 
