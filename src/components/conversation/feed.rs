@@ -4,7 +4,8 @@ use blenderui::vars;
 use blenderui::vlist::variable_list;
 
 use crate::backend::event;
-use crate::components::thread::{anchor, copy, download, hover, hovered, plain, select, visit, zoom, LINK, Anchor, Chats, Dock, Menu, Spot};
+use crate::backend::poll::Poll;
+use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, select, visit, voters, zoom, LINK, OPTION, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot};
 
 #[component]
 pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
@@ -12,6 +13,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
     let open = use_signal(None::<Anchor>);
     let pointing = use_signal(false);
     let menu = use_signal(None::<Spot>);
+    let ballot = use_signal(None::<Poll>);
     let hitting = jid.clone();
     let beat = use_motion_value(0.0);
     let _ = beat.get();
@@ -39,6 +41,8 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
                             }
                             2 => open.set(anchor(i, list, jid)),
                             3 => zoom(i, list, view),
+                            VOTES => voters(i, list, ballot),
+                            n if n >= OPTION => answer(i, (n - OPTION) as usize, list, jid),
                             n if n >= LINK => visit(i, n - LINK, list),
                             _ => {}
                         }
@@ -52,6 +56,10 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
             }}
             {match open.get() {
                 Some(_) => rsx! { <Dock open={open} /> },
+                None => rsx! { <div /> },
+            }}
+            {match ballot.get() {
+                Some(poll) => rsx! { <Ballot poll={poll} shown={ballot} /> },
                 None => rsx! { <div /> },
             }}
             {match menu.get() {

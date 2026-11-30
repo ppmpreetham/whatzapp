@@ -6,6 +6,7 @@ mod pull;
 mod react;
 mod receipts;
 mod send;
+mod vote;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -99,6 +100,7 @@ async fn handle(client: Arc<Client>, out: Outgoing) {
         Outgoing::Older { chat, loaded } => send::older(&client, chat, loaded).await,
         Outgoing::React { chat, id, mine, emoji } => send::react(&client, chat, id, mine, emoji).await,
         Outgoing::Download { chat, id } => pull::image(&client, chat, id).await,
+        Outgoing::Vote { chat, id, picked } => vote::send(&client, chat, id, picked).await,
         Outgoing::Avatars(chats) => {
             for chat in chats {
                 avatar::fetch(&client, chat).await;

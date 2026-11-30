@@ -25,6 +25,8 @@ pub enum Event {
     Sync(u32),
     Older { chat: String, rows: Vec<Row>, loaded: usize },
     Backfilled(String),
+    Vote { chat: String, poll: String, voter: String, ts: u64, payload: Vec<u8>, iv: Vec<u8> },
+    Votes { chat: String, id: String, votes: Vec<Vec<String>> },
     Font { file: String, ok: bool },
 }
 
@@ -34,6 +36,7 @@ pub enum Outgoing {
     Avatars(Vec<String>),
     Download { chat: String, id: String },
     React { chat: String, id: String, mine: bool, emoji: String },
+    Vote { chat: String, id: String, picked: Vec<String> },
 }
 
 static SINK: OnceLock<UnboundedSender<Event>> = OnceLock::new();
@@ -74,6 +77,10 @@ pub fn react(chat: &str, id: &str, mine: bool, emoji: &str) {
 
 pub fn download(chat: &str, id: &str) {
     queue(Outgoing::Download { chat: chat.into(), id: id.into() });
+}
+
+pub fn vote(chat: &str, id: &str, picked: Vec<String>) {
+    queue(Outgoing::Vote { chat: chat.into(), id: id.into(), picked });
 }
 
 pub fn avatars(chats: Vec<String>) {

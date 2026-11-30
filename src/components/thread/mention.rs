@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+use crate::backend::model::ME;
 use crate::utils;
 
 static NAMES: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
@@ -10,6 +11,14 @@ pub fn learn(jid: &str, name: &str) {
     if let (false, false, Ok(mut names)) = (user.is_empty(), name.is_empty(), NAMES.lock()) {
         names.insert(user.into(), name.into());
     }
+}
+
+pub fn name(jid: &str) -> String {
+    let user = utils::user(jid);
+    if user == ME {
+        return "You".into();
+    }
+    NAMES.lock().ok().and_then(|n| n.get(user).cloned()).unwrap_or_else(|| user.into())
 }
 
 pub fn resolve(text: &str) -> (String, Vec<(usize, usize)>) {

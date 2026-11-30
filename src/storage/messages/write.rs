@@ -1,6 +1,7 @@
 use rusqlite::params;
 
 use crate::backend::event::Event;
+use crate::backend::poll::{pack, SEP};
 use crate::storage::db::chats;
 
 const CHAT: &str = "INSERT INTO chats(jid, name, rank) VALUES(?1, ?2, ?3)
@@ -10,6 +11,9 @@ const SAVED: u8 = 2;
 const THUMB: &str = "INSERT OR IGNORE INTO thumbs(hash, bytes) VALUES(?1, ?2)";
 const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, w, h, size, mime, hash, desc, who, src) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14 FROM messages WHERE chat = ?1 HAVING ?4 = '' OR NOT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND id = ?4)";
 const LINK: &str = "INSERT OR REPLACE INTO links(chat, id, url, title, descr, hash) VALUES(?1, ?2, ?3, ?4, ?5, ?6)";
+const POLL: &str = "INSERT OR IGNORE INTO polls(chat, id, options, secret, creator, most) VALUES(?1, ?2, ?3, ?4, ?5, ?6)";
+const VOTE: &str = "INSERT INTO votes(chat, poll, voter, ts, payload, iv) SELECT id, ?2, ?3, ?4, ?5, ?6 FROM chats WHERE jid = ?1 ON CONFLICT(chat, poll, voter) DO UPDATE SET ts = excluded.ts, payload = excluded.payload, iv = excluded.iv WHERE excluded.ts >= votes.ts";
+const TALLIED: &str = "UPDATE polls SET votes = ?3 WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const PIN: &str = "UPDATE messages SET pin = ?3 WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const STATE: &str = "UPDATE messages SET state = MAX(state, ?3) WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const REACT: &str = "INSERT OR REPLACE INTO reactions(chat, id, by, emoji) SELECT id, ?2, ?3, ?4 FROM chats WHERE jid = ?1";
@@ -30,6 +34,9 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                 tx.execute(APPEND, at)?;
                 if let Some(m) = m.filter(|m| !m.hash.is_empty() && !m.thumb.is_empty()) {
                     tx.execute(THUMB, params![m.hash, m.thumb])?;
+                }
+                if let Some(p) = &row.poll {
+                    tx.execute(POLL, params![id, row.id, p.options.join(SEP), p.secret, p.creator, p.most])?;
                 }
                 if let Some(l) = &row.link {
                     tx.execute(LINK, params![id, row.id, l.url, l.title, l.desc, l.hash])?;
@@ -54,6 +61,12 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                 } else {
                     tx.execute(REACT, params![&*chat, &*id, &*by, &*emoji])?;
                 }
+            }
+            Event::Vote { chat, poll, voter, ts, payload, iv } => {
+                tx.execute(VOTE, params![&*chat, &*poll, &*voter, *ts as i64, &*payload, &*iv])?;
+            }
+            Event::Votes { chat, id, votes } => {
+                tx.execute(TALLIED, params![&*chat, &*id, pack(votes)])?;
             }
             Event::Pin { chat, id, on } => {
                 tx.execute(PIN, params![&*chat, &*id, *on])?;

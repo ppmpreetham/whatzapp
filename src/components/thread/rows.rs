@@ -32,7 +32,7 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     let n = v.len();
     mention::learn(&row.from, &row.by);
     let (text, tags) = mention::resolve(&row.text);
-    let mine = row.mine;
+    let (mine, is_poll) = (row.mine, row.poll.is_some());
     let sender = person::run(mine, &row.by);
     let first = n == 0 || v.get(n - 1).is_some_and(|p| p.sender != sender);
     if n > 0 {
@@ -53,6 +53,7 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     let id = v.get(n.wrapping_sub(1)).map_or(BASE, |m| m.id + 1);
     style.pictures.extend(picture(row.media.as_ref(), &row.id).map(|p| (id, p)));
     style.embeds.extend(embed(row.link.as_ref()).map(|e| (id, e)));
+    style.polls.extend(row.poll.map(|o| (id, o)));
     style.reactions.insert(id, row.reactions);
     style.keys.insert(id, row.id);
     if sender > MINE {
@@ -62,7 +63,7 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     if !marks.is_empty() {
         style.marks.insert(id, marks);
     }
-    let text = spaced(&text, mine);
+    let text = if is_poll { text } else { spaced(&text, mine) };
     let bytes = text.len() as u64;
     v.push(Message { id, sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
     let _ = view.appended(1, bytes);
@@ -88,7 +89,7 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> u64 {
             d[STATE_AT] = row.state as u8;
             d[TS_AT..].copy_from_slice(&(row.ts as u32).to_le_bytes());
             let head = i.checked_sub(1).and_then(sender) != sender(i);
-            Message { id: base + i as u64, sender: person::run(row.mine, &row.by), flags: if head { FLAG_HEADER } else { 0 }, text: spaced(&text, row.mine), data: d.to_vec(), ..Message::default() }
+            Message { id: base + i as u64, sender: person::run(row.mine, &row.by), flags: if head { FLAG_HEADER } else { 0 }, text: if row.poll.is_some() { text } else { spaced(&text, row.mine) }, data: d.to_vec(), ..Message::default() }
         })
         .collect();
     style.keys.extend(rows.iter().enumerate().map(|(i, row)| (base + i as u64, row.id.clone())));
@@ -96,10 +97,17 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> u64 {
     style.reactions.extend(rows.iter().enumerate().map(|(i, row)| (base + i as u64, row.reactions.clone())));
     style.pictures.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, picture(row.media.as_ref(), &row.id)?))));
     style.embeds.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, embed(row.link.as_ref())?))));
+    style.polls.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, row.poll.clone()?))));
     let bytes = messages.iter().map(|m| m.text.len() as u64).sum();
     v.prepend(messages);
     let _ = view.prepended(rows.len(), bytes);
     base
+}
+
+pub(super) fn balloted(list: &mut List<VecSource, Style>, record: u64, votes: Vec<Vec<String>>) {
+    if let Some(p) = list.style.polls.get_mut(&record) {
+        p.votes = votes;
+    }
 }
 
 pub(super) fn tallied(list: &mut List<VecSource, Style>, record: u64, counts: Vec<(String, u32)>) {

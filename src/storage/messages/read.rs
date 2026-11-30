@@ -6,6 +6,7 @@ use crate::backend::event::Event;
 use crate::backend::link::Link;
 use crate::backend::kind::Kind;
 use crate::backend::media::Media;
+use crate::backend::poll::{unpack, Poll, SEP};
 use crate::backend::model::{Row, State};
 use crate::storage::db::{chats, merge};
 
@@ -13,6 +14,7 @@ const RECENT: u32 = 100;
 pub const PAGE: u32 = 50;
 const OPEN: usize = 30;
 const ROWS: &str = "SELECT mine, text, id, ts, pin, state, kind, w, h, hash, cached, who, src FROM (SELECT seq, mine, text, id, ts, pin, state, kind, w, h, hash, who, src, EXISTS(SELECT 1 FROM thumbs WHERE thumbs.hash = messages.hash) AS cached FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
+const POLLS: &str = "SELECT id, options, votes, most FROM polls WHERE chat = ?1";
 const TALLY: &str = "SELECT emoji, COUNT(*) FROM reactions WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2 GROUP BY emoji ORDER BY COUNT(*) DESC, emoji";
 const TALLIES: &str = "SELECT id, emoji, COUNT(*) FROM reactions WHERE chat = ?1 GROUP BY id, emoji ORDER BY COUNT(*) DESC, emoji";
 const LINKS: &str = "SELECT id, url, title, descr, hash FROM links WHERE chat = ?1";
@@ -39,12 +41,32 @@ fn rows(db: &Connection, chat: i64, limit: u32, skip: usize) -> rusqlite::Result
         links.insert(id, link);
     }
     rows.iter_mut().for_each(|row| row.link = links.remove(&row.id));
+    let mut polls: HashMap<String, Poll> = HashMap::new();
+    for found in db.prepare(POLLS)?.query_map([chat], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get(3)?)))? {
+        let (id, options, votes, most) = found?;
+        polls.insert(id, Poll { options: options.split(SEP).map(str::to_owned).collect(), votes: unpack(&votes), most, ..Poll::default() });
+    }
+    rows.iter_mut().for_each(|row| row.poll = polls.remove(&row.id));
     Ok(rows)
 }
 
 pub fn reacted(jid: &str, id: &str) -> Option<String> {
     let sql = "SELECT emoji FROM reactions WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2 AND by = 'me'";
     chats().ok()?.query_row(sql, params![jid, id], |r| r.get(0)).ok()
+}
+
+pub fn poll(jid: &str, id: &str) -> Option<Poll> {
+    let sql = "SELECT options, votes, secret, creator, most FROM polls WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
+    chats().ok()?.query_row(sql, params![jid, id], |r| Ok(Poll { options: r.get::<_, String>(0)?.split(SEP).map(str::to_owned).collect(), votes: unpack(&r.get::<_, String>(1)?), secret: r.get(2)?, creator: r.get(3)?, most: r.get(4)? })).ok()
+}
+
+pub fn ballots(jid: &str, id: &str) -> Vec<(String, Vec<u8>, Vec<u8>)> {
+    let sql = "SELECT voter, payload, iv FROM votes WHERE poll = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1) ORDER BY ts, voter";
+    let all = |db: Connection| {
+        let mut found = db.prepare(sql)?;
+        found.query_map(params![jid, id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+    };
+    chats().and_then(all).unwrap_or_default()
 }
 
 pub fn tally(jid: &str, id: &str) -> Vec<(String, u32)> {

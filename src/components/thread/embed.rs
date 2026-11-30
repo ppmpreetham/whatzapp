@@ -28,7 +28,7 @@ fn domain(url: &str) -> String {
     rest.trim_start_matches("www.").split('/').next().unwrap_or_default().to_string()
 }
 
-fn clip(sink: &mut dyn PaintSink, text: &str, size: f32, width: f32) -> String {
+pub(super) fn clip(sink: &mut dyn PaintSink, text: &str, size: f32, width: f32) -> String {
     if sink.text_width(text, size) <= width {
         return text.to_string();
     }

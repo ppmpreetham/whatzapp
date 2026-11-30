@@ -7,7 +7,7 @@ use whatsapp_rust::prelude::*;
 use super::react::apply;
 use super::receipts::status;
 use crate::backend::event::{emit, since_epoch, Event};
-use crate::backend::model::{Row, State};
+use crate::backend::model::{Row, State, ME};
 use crate::storage::messages::{self, PAGE};
 
 static ASKED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -36,7 +36,7 @@ pub async fn react(client: &Client, chat: String, id: String, mine: bool, emoji:
     let now = since_epoch().as_millis() as i64;
     let emoji = if messages::reacted(&chat, &id).is_some_and(|own| own == emoji) { String::new() } else { emoji };
     match client.send(SendRequest::new(&to, build_reaction_message(key, emoji.as_str(), now))).await {
-        Ok(_) => apply(Event::Reaction { chat, id, by: "me".into(), emoji }),
+        Ok(_) => apply(Event::Reaction { chat, id, by: ME.into(), emoji }),
         Err(e) => log::error!("react in {to} failed: {e}"),
     }
 }

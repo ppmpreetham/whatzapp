@@ -1,3 +1,4 @@
+mod ballot;
 mod chats;
 mod clock;
 mod dock;
@@ -7,16 +8,19 @@ mod image;
 mod mention;
 mod menu;
 mod person;
+mod poll;
 mod rows;
 mod style;
 mod visit;
 
 pub use clock::label;
 pub use person::tint;
-pub use chats::{arrive, avatar, bump, flags, loaded, older, pin, push, rename, restyle, status, tally, wanted, Chat, Chats};
+pub use ballot::{answer, voters, Ballot};
+pub use chats::{arrive, ballots, avatar, bump, flags, loaded, older, pin, push, rename, restyle, status, tally, wanted, Chat, Chats};
 pub use dock::{anchor, choose, hover, hovered, Anchor, Dock};
 pub use image::{download, zoom};
 pub use menu::{Menu, Spot};
 pub use rows::Thread;
+pub use poll::{OPTION, VOTES};
 pub use style::{copy, plain, reveal, select, LINK};
 pub use visit::visit;

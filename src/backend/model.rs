@@ -1,6 +1,9 @@
 use super::kind::Kind;
 use super::link::Link;
+use super::poll::Poll;
 use super::media::Media;
+
+pub const ME: &str = "me";
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, strum::FromRepr)]
 #[repr(u8)]
@@ -25,6 +28,7 @@ pub struct Row {
     pub pin: bool,
     pub media: Option<Media>,
     pub link: Option<Link>,
+    pub poll: Option<Poll>,
     pub reactions: Vec<(String, u32)>,
     pub state: State,
 }

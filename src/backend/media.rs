@@ -1,6 +1,7 @@
 use whatsapp_rust::prelude::*;
 
 use super::kind::Kind;
+use super::poll::poll;
 use whatsapp_rust::waproto::buffa::Message as _;
 
 #[derive(Default)]
@@ -34,9 +35,11 @@ fn picture(message: &wa::Message) -> Option<(String, Media)> {
 }
 
 pub fn content(message: &wa::Message) -> Option<(Kind, String, Option<Media>)> {
+    let message = message.get_base_message();
     let kind = Kind::of(message)?;
     Some(match kind {
         Kind::Text => (kind, message.text_content()?.to_string(), None),
+        Kind::Poll => (kind, poll(message)?.0, None),
         Kind::Image => picture(message).map(|(text, media)| (kind, text, Some(media)))?,
         _ => (kind, format!("[{kind}]"), None),
     })

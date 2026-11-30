@@ -6,5 +6,5 @@ mod write;
 mod tests;
 
 pub use hits::hits;
-pub use read::{before, desc, oldest, reacted, replay, tally, PAGE};
+pub use read::{ballots, before, desc, oldest, poll, reacted, replay, tally, PAGE};
 pub use write::save;

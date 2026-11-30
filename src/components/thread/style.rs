@@ -14,6 +14,8 @@ use super::embed::{Embed, CARD};
 use super::format;
 use super::image::{Picture, INSET, UNDER};
 use super::person::Person;
+use super::poll;
+use crate::backend::poll::Poll;
 use crate::backend::model::State;
 use crate::components::face;
 use crate::prefs;
@@ -111,8 +113,10 @@ pub struct Style {
     ink: Rgba,
     muted: Rgba,
     read: Rgba,
+    accent: Rgba,
     pub(super) pictures: HashMap<u64, Picture>,
     pub(super) embeds: HashMap<u64, Embed>,
+    pub(super) polls: HashMap<u64, Poll>,
     pub(super) reactions: HashMap<u64, Vec<(String, u32)>>,
     pub(super) keys: HashMap<u64, String>,
     pub(super) names: HashMap<u64, Person>,
@@ -136,8 +140,10 @@ impl Style {
             ink: theme::rgba("foreground"),
             muted: theme::rgba("muted.foreground"),
             read: theme::rgba("base.blue"),
+            accent: theme::rgba("primary.background"),
             pictures: HashMap::new(),
             embeds: HashMap::new(),
+            polls: HashMap::new(),
             reactions: HashMap::new(),
             keys: HashMap::new(),
             names: HashMap::new(),
@@ -180,6 +186,15 @@ impl Style {
 
     fn indent(&self, rec: &Record<'_>) -> f32 {
         if prefs::PEOPLE.get() && self.names.contains_key(&rec.id) { PERSON + PERSON_GAP } else { 0.0 }
+    }
+
+    fn solid(&self, rec: &Record<'_>) -> Option<f32> {
+        let kinds = [self.pictures.get(&rec.id).map(|p| p.w + 2.0 * INSET), self.card(rec).map(|_| CARD + 2.0 * INSET), self.polls.get(&rec.id).map(|_| poll::WIDTH)];
+        kinds.into_iter().flatten().next()
+    }
+
+    fn tail(&self, rec: &Record<'_>) -> f32 {
+        self.polls.get(&rec.id).map_or(0.0, |p| poll::height(p) + LINE)
     }
 
     fn below(&self, rec: &Record<'_>) -> f32 {
@@ -229,12 +244,11 @@ impl Measurer for Style {
 
     fn wrap_width(&self, rec: &Record<'_>, list_width: f32) -> f32 {
         let room = ((list_width - SCROLLBAR_WIDTH - 2.0 * SIDE - self.indent(rec)) * WIDEST - 2.0 * PAD_X).max(40.0);
-        let media = self.pictures.get(&rec.id).map(|p| p.w).or_else(|| self.card(rec).map(|_| CARD));
-        media.map_or(room, |w| (w + 2.0 * INSET - 2.0 * PAD_X).min(room))
+        self.solid(rec).map_or(room, |w| (w - 2.0 * PAD_X).min(room))
     }
 
     fn chrome(&self, rec: &Record<'_>) -> f32 {
-        2.0 * PAD_Y + gap(rec) + self.above(rec) + self.below(rec) + if data(rec)[LAST_AT] != 0 { COMPOSER } else { 0.0 }
+        2.0 * PAD_Y + gap(rec) + self.above(rec) + self.tail(rec) + self.below(rec) + if data(rec)[LAST_AT] != 0 { COMPOSER } else { 0.0 }
     }
 }
 
@@ -261,7 +275,7 @@ impl ItemPainter for Style {
             ts => hhmm(ts, &mut digits),
         };
         let stamp_w = if stamp.is_empty() { 0.0 } else { sink.text_width(stamp, SMALL) };
-        let (w, h) = ((widest + 2.0 * PAD_X).max(picture.map_or(0.0, |p| p.w + 2.0 * INSET)).max(self.card(rec).map_or(0.0, |_| CARD + 2.0 * INSET)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above);
+        let (w, h) = ((widest + 2.0 * PAD_X).max(self.solid(rec).unwrap_or(0.0)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above + self.tail(rec));
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE + self.indent(rec) };
         let y = r.y + gap(rec) * 0.5;
 
@@ -306,10 +320,17 @@ impl ItemPainter for Style {
         for i in 0..lines.count() {
             hot.extend(format::draw(sink, marked, rec.text, lines.line(rec.text, i).trim_end_matches(FIGURE), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, &inks));
         }
+        if let Some(p) = self.polls.get(&rec.id) {
+            let (top, inks) = (by + (PAD_Y + above + LINE * lines.count() as f32 + 4.0) * scale, poll::Inks { text: ink, muted: self.muted, accent: self.accent, link: self.read });
+            hot.extend(poll::draw(sink, Rect::new(bx + PAD_X * scale, top, bw - 2.0 * PAD_X * scale, poll::rows(p) * scale), p, scale, &inks));
+            let foot = Rect::new(bx, by + bh - (PAD_Y + poll::FOOT) * scale, bw, poll::FOOT * scale);
+            poll::foot(sink, foot, scale, &inks);
+            hot.push((foot, poll::VOTES));
+        }
         if !hot.is_empty() {
             self.links.borrow_mut().insert(rec.id, hot);
         }
-        let (end, last) = if bare { (bx + bw - (INSET + 12.0) * scale, by + bh - (INSET + 15.0) * scale) } else { (bx + bw - PAD_X * scale, by + (PAD_Y + above + LINE * (lines.count() as f32 - 0.5)) * scale) };
+        let (end, last) = if bare { (bx + bw - (INSET + 12.0) * scale, by + bh - (INSET + 15.0) * scale) } else { (bx + bw - PAD_X * scale, by + bh - (PAD_Y + LINE / 2.0 + self.polls.get(&rec.id).map_or(0.0, |_| poll::FOOT)) * scale) };
         let dim = if bare { Rgba::new(1.0, 1.0, 1.0, 0.9) } else { self.muted };
         let span = (if ticked { TICKS } else { 0.0 } + stamp_w) * scale;
         if bare && !stamp.is_empty() {

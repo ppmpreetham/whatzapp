@@ -1,4 +1,6 @@
 use strum::{Display, FromRepr};
+
+use super::poll::poll;
 use whatsapp_rust::prelude::*;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Display, FromRepr)]
@@ -37,7 +39,7 @@ impl Kind {
             (m.document_message.as_option().is_some() || m.document_with_caption_message.as_option().is_some(), Self::Document),
             (m.contact_message.as_option().is_some() || m.contacts_array_message.as_option().is_some(), Self::Contact),
             (m.location_message.as_option().is_some() || m.live_location_message.as_option().is_some(), Self::Location),
-            (m.poll_creation_message.as_option().is_some() || m.poll_creation_message_v2.as_option().is_some() || m.poll_creation_message_v3.as_option().is_some() || m.poll_creation_message_v5.as_option().is_some() || m.poll_creation_message_v6.as_option().is_some(), Self::Poll),
+            (poll(m).is_some(), Self::Poll),
             (m.event_message.as_option().is_some(), Self::Event),
             (m.send_payment_message.as_option().is_some() || m.request_payment_message.as_option().is_some() || m.payment_invite_message.as_option().is_some(), Self::Payment),
         ]

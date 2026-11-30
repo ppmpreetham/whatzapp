@@ -2,6 +2,7 @@ use super::*;
 use crate::backend::event::Event;
 use crate::backend::link::Link;
 use crate::backend::kind::Kind;
+use crate::backend::poll::Poll;
 use crate::backend::media::Media;
 use crate::backend::model::{Row, State};
 use crate::storage::db::chats;
@@ -64,6 +65,9 @@ fn replays_the_newest_per_chat_in_order_and_keeps_names() {
     save(&mut [Event::Message { chat: "a@s".into(), name: String::new(), row: Row { id: "lnk".into(), text: "https://a.b/c".into(), ts: 1, link: Some(link), ..Row::default() } }]);
     let previewed: Vec<_> = replay().filter_map(|e| if let Event::Message { row, .. } = e { Some(row) } else { None }).filter(|r| r.id == "lnk").collect();
     assert_eq!(previewed[0].link.as_ref().map(|l| (l.title.as_str(), l.hash.as_str())), Some(("Title", "h1")));
+    save(&mut [Event::Message { chat: "a@s".into(), name: String::new(), row: Row { id: "poll".into(), kind: Kind::Poll, text: "Dessert?".into(), ts: 2, poll: Some(Poll { options: vec!["Gelato".into(), "Cake".into()], ..Poll::default() }), ..Row::default() } }]);
+    let asked: Vec<_> = replay().filter_map(|e| if let Event::Message { row, .. } = e { Some(row) } else { None }).filter(|r| r.id == "poll").collect();
+    assert_eq!(asked[0].poll.as_ref().map(|p| p.options.as_slice()), Some(&["Gelato".to_string(), "Cake".to_string()][..]));
     let react = |by: &str, emoji: &str| Event::Reaction { chat: "a@s".into(), id: "m60".into(), by: by.into(), emoji: emoji.into() };
     save(&mut [react("x", "up"), react("y", "up"), react("z", "heart")]);
     assert_eq!(tally("a@s", "m60"), [("up".to_string(), 2), ("heart".to_string(), 1)]);

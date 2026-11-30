@@ -3,12 +3,13 @@ use std::collections::BTreeSet;
 use whatsapp_rust::prelude::*;
 
 use crate::backend::event::{emit, Event};
+use crate::backend::model::ME;
 use crate::storage::messages;
 
 pub fn who(key: Option<&wa::MessageKey>) -> String {
     match key {
         Some(k) if !k.from_me.unwrap_or(false) => k.participant.clone().or_else(|| k.remote_jid.clone()).unwrap_or_default(),
-        _ => "me".into(),
+        _ => ME.into(),
     }
 }
 

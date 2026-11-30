@@ -6,10 +6,10 @@ use blenderui::vlist::{ItemSource, VecSource};
 use super::image::arrived;
 use super::mention;
 use super::style::plain;
-use super::rows::{append, mark, new_thread, prepend, restyled, tallied, Thread};
+use super::rows::{append, balloted, mark, new_thread, prepend, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::event;
-use crate::backend::model::{Row, State};
+use crate::backend::model::{Row, State, ME};
 use crate::storage::avatars;
 use crate::utils;
 use crate::components::sidebar::{self, Card, Sidebar};
@@ -85,6 +85,9 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
         event::avatars(vec![row.from.as_str().into()]);
     }
     chat.ts = chat.ts.max(row.ts);
+    if let Some(p) = &row.poll {
+        faces(&p.votes);
+    }
     let (id, by, kind) = (row.id.clone(), String::from(row.by.as_str()), row.kind);
     let (record, text) = chat.thread.update(cx, |state, cx| {
         append(state, row);
@@ -190,6 +193,24 @@ pub fn arrive(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, path: String
     if let Some((thread, record)) = found {
         thread.update(cx, |state, cx| {
             arrived(state, record, path);
+            cx.notify();
+        });
+    }
+}
+
+fn faces(votes: &[Vec<String>]) {
+    let wanted: Vec<String> = votes.iter().flatten().filter(|v| *v != ME && avatars::want(v)).map(|v| v.as_str().into()).collect();
+    if !wanted.is_empty() {
+        event::avatars(wanted);
+    }
+}
+
+pub fn ballots(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, votes: Vec<Vec<String>>) {
+    faces(&votes);
+    let found = chats.get(jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
+    if let Some((thread, record)) = found {
+        thread.update(cx, |state, cx| {
+            balloted(state, record, votes);
             cx.notify();
         });
     }
