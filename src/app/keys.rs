@@ -31,8 +31,10 @@ pub fn handle(e: &KeyDownEvent, w: &mut blenderui::Window, cx: &mut blenderui::A
         cx.stop_propagation();
     }
     let key = e.keystroke.key.to_ascii_lowercase();
-    if key == "escape" && hub.settings.get() {
+    if key == "escape" && (hub.settings.get() || hub.view.get().is_some()) {
+        hub.view.set(None);
         hub.settings.set(false);
+        w.repaint();
         cx.prevent_default();
         return;
     }

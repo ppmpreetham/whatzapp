@@ -3,3 +3,4 @@ pub mod conversation;
 pub mod settings;
 pub mod sidebar;
 pub mod thread;
+pub mod viewer;

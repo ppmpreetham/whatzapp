@@ -1,3 +1,4 @@
+use blenderui::prelude::Signal;
 use blenderui::vlist::{ItemSource, List, VecSource};
 
 use super::style::{now_ms, Style};
@@ -33,6 +34,12 @@ pub fn download(i: usize, list: &mut List<VecSource, Style>, jid: &str) {
     if let Some(p) = record.and_then(|r| list.style.pictures.get_mut(&r)).filter(|p| !p.full && !p.loading) {
         p.loading = true;
         event::download(jid, &p.id);
+    }
+}
+
+pub fn zoom(i: usize, list: &List<VecSource, Style>, view: Signal<Option<String>>) {
+    if let Some(p) = list.source.id_at(i).and_then(|r| list.style.pictures.get(&r)).filter(|p| p.full) {
+        view.set(Some(p.path.as_str().into()));
     }
 }
 

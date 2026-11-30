@@ -291,10 +291,10 @@ impl ItemPainter for Style {
 
     fn hit(&self, _: Rect, rec: &Record<'_>, _: &Lines, x: f32, y: f32) -> u32 {
         let over = |shapes: &RefCell<HashMap<u64, Rect>>| shapes.borrow().get(&rec.id).is_some_and(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-        if over(&self.shown) && self.pictures.get(&rec.id).is_some_and(|p| !p.full) {
-            1
-        } else {
-            2 * u32::from(self.hovered == Some(rec.id) && over(&self.buttons))
+        match self.pictures.get(&rec.id).filter(|_| over(&self.shown)) {
+            Some(p) if p.full => 3,
+            Some(_) => 1,
+            None => 2 * u32::from(self.hovered == Some(rec.id) && over(&self.buttons)),
         }
     }
 

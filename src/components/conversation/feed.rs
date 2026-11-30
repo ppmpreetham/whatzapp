@@ -4,10 +4,10 @@ use blenderui::vars;
 use blenderui::vlist::variable_list;
 
 use crate::backend::event;
-use crate::components::thread::{anchor, copy, download, hover, select, Anchor, Chats, Dock};
+use crate::components::thread::{anchor, copy, download, hover, select, zoom, Anchor, Chats, Dock};
 
 #[component]
-pub fn Feed(inbox: Signal<Chats>, chat: usize) {
+pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
     let open = use_signal(None::<Anchor>);
     let hitting = jid.clone();
@@ -27,6 +27,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize) {
                                 beat.animate(beat.get() + 1.0, vars! { duration: 6.0, ease: "none" });
                             }
                             2 => open.set(anchor(i, list, jid)),
+                            3 => zoom(i, list, view),
                             _ => {}
                         }
                     })
