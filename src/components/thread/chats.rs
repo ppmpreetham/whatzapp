@@ -33,6 +33,7 @@ pub struct Chat {
 #[derive(Clone)]
 pub struct Chats {
     pub list: Vec<Chat>,
+    index: HashMap<String, usize>,
     pub sidebar: Option<Sidebar>,
     selected: Signal<usize>,
 }
@@ -45,17 +46,31 @@ impl Chat {
 
 impl Chats {
     #[must_use]
-    pub const fn new(selected: Signal<usize>) -> Self {
-        Self { list: Vec::new(), sidebar: None, selected }
+    pub fn new(selected: Signal<usize>) -> Self {
+        Self { list: Vec::new(), index: HashMap::new(), sidebar: None, selected }
+    }
+
+    fn at(&self, jid: &str) -> Option<usize> {
+        self.index.get(jid).copied()
+    }
+
+    fn get(&self, jid: &str) -> Option<&Chat> {
+        self.list.get(self.at(jid)?)
+    }
+
+    fn get_mut(&mut self, jid: &str) -> Option<&mut Chat> {
+        let at = self.at(jid)?;
+        self.list.get_mut(at)
     }
 }
 
 pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) {
-    if !row.id.is_empty() && chats.list.iter().any(|c| c.jid == jid && c.ids.contains_key(&row.id)) {
+    if !row.id.is_empty() && chats.get(&jid).is_some_and(|c| c.ids.contains_key(&row.id)) {
         return;
     }
-    let at = chats.list.iter().position(|c| c.jid == jid).unwrap_or_else(|| {
+    let at = chats.at(&jid).unwrap_or_else(|| {
         let name = utils::user(&jid).to_string();
+        chats.index.insert(jid.as_str().into(), chats.list.len());
         chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), unread: 0, archived: false, pinned: false, muted: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
         chats.list.len() - 1
     });
@@ -65,20 +80,21 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
         mention::learn(&chat.jid, &chat.name);
     }
     let fresh = row.ts >= chat.ts;
-    if fresh {
-        chat.last = row.text.clone().into();
-        chat.by = row.by.as_str().into();
-    }
     if !row.from.is_empty() && avatars::want(&row.from) {
         event::avatars(vec![row.from.as_str().into()]);
     }
     chat.ts = chat.ts.max(row.ts);
-    let id = row.id.clone();
-    let record = chat.thread.update(cx, |state, cx| {
+    let (id, by): (String, String) = (row.id.clone(), row.by.as_str().into());
+    let (record, text) = chat.thread.update(cx, |state, cx| {
         append(state, row);
         cx.notify();
-        state.source.id_at(state.source.len() - 1)
+        let last = state.source.len() - 1;
+        (state.source.id_at(last), state.source.get(last).map(|m| SharedString::from(m.text.to_string())))
     });
+    if let (true, Some(text)) = (fresh, text) {
+        chat.last = text;
+        chat.by = by;
+    }
     if let (Some(record), false) = (record, id.is_empty()) {
         chat.ids.insert(id, record);
     }
@@ -90,6 +106,11 @@ fn place(chats: &mut Chats, at: usize) -> usize {
     let chat = chats.list.remove(at);
     let to = chats.list.iter().take_while(|c| (c.pinned, c.ts) >= (chat.pinned, chat.ts)).count();
     chats.list.insert(to, chat);
+    for k in at.min(to)..=at.max(to) {
+        if let Some(slot) = chats.index.get_mut(&chats.list[k].jid) {
+            *slot = k;
+        }
+    }
     let now = chats.selected.get();
     let kept = if now > at { now - 1 } else { now };
     chats.selected.set(if now == at { to } else if kept >= to { kept + 1 } else { kept });
@@ -107,7 +128,7 @@ fn redraw(chats: &mut Chats, cx: &mut App, lo: usize, hi: usize) {
 }
 
 fn flag(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, change: impl FnOnce(&mut Data)) {
-    let found = chats.list.iter().find(|c| c.jid == jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
+    let found = chats.get(jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
     if let Some((thread, record)) = found {
         thread.update(cx, |state, cx| {
             if let Some(i) = state.source.index_of(record) {
@@ -127,7 +148,7 @@ pub fn status(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, state: State
 }
 
 pub fn rename(chats: &mut Chats, cx: &mut App, jid: &str, name: &str) {
-    if let (Some(at), Some(sidebar)) = (chats.list.iter().position(|c| c.jid == jid), chats.sidebar) {
+    if let (Some(at), Some(sidebar)) = (chats.at(jid), chats.sidebar) {
         let chat = &mut chats.list[at];
         chat.name = tidy(name);
         sidebar.update(cx, |state, cx| {
@@ -142,7 +163,7 @@ fn tidy(name: &str) -> String {
 }
 
 pub fn flags(chats: &mut Chats, cx: &mut App, jid: &str, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool>, muted: Option<bool>) {
-    if let Some(at) = chats.list.iter().position(|c| c.jid == jid) {
+    if let Some(at) = chats.at(jid) {
         let chat = &mut chats.list[at];
         chat.unread = unread.unwrap_or(chat.unread);
         chat.archived = archived.unwrap_or(chat.archived);
@@ -157,14 +178,14 @@ pub fn flags(chats: &mut Chats, cx: &mut App, jid: &str, unread: Option<u32>, ar
 }
 
 pub fn bump(chats: &mut Chats, cx: &mut App, jid: &str) {
-    if let Some(at) = chats.list.iter().position(|c| c.jid == jid) {
+    if let Some(at) = chats.at(jid) {
         chats.list[at].unread += 1;
         redraw(chats, cx, at, at);
     }
 }
 
 pub fn arrive(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, path: String) {
-    let found = chats.list.iter().find(|c| c.jid == jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
+    let found = chats.get(jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
     if let Some((thread, record)) = found {
         thread.update(cx, |state, cx| {
             arrived(state, record, path);
@@ -174,7 +195,7 @@ pub fn arrive(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, path: String
 }
 
 pub fn tally(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, counts: Vec<(String, u32)>) {
-    let found = chats.list.iter().find(|c| c.jid == jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
+    let found = chats.get(jid).and_then(|c| Some((c.thread, *c.ids.get(id)?)));
     if let Some((thread, record)) = found {
         thread.update(cx, |state, cx| {
             tallied(state, record, counts);
@@ -187,7 +208,7 @@ pub fn avatar(chats: &mut Chats, cx: &mut App, jid: &str, path: String) {
     for chat in &chats.list {
         chat.thread.update(cx, |_, cx| cx.notify());
     }
-    if let (Some(at), Some(sidebar)) = (chats.list.iter().position(|c| c.jid == jid), chats.sidebar) {
+    if let (Some(at), Some(sidebar)) = (chats.at(jid), chats.sidebar) {
         let chat = &mut chats.list[at];
         chat.avatar = path.into();
         sidebar.update(cx, |state, cx| {
@@ -202,7 +223,7 @@ pub fn wanted(chats: &mut Chats) -> Vec<String> {
 }
 
 pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row], loaded: usize) {
-    if let Some(chat) = chats.list.iter_mut().find(|c| c.jid == jid) {
+    if let Some(chat) = chats.get_mut(jid) {
         let base = chat.thread.update(cx, |state, cx| {
             cx.notify();
             (state.source.len() == loaded).then(|| prepend(state, rows))
@@ -215,7 +236,7 @@ pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row], loaded: u
 
 #[must_use]
 pub fn loaded(chats: &Chats, cx: &App, jid: &str) -> usize {
-    chats.list.iter().find(|c| c.jid == jid).map_or(0, |c| c.thread.read(cx).source.len())
+    chats.get(jid).map_or(0, |c| c.thread.read(cx).source.len())
 }
 
 pub fn restyle(chats: &mut Chats, cx: &mut App) {
