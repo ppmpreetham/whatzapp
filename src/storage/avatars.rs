@@ -1,10 +1,29 @@
+use std::collections::BTreeMap;
 use std::io::{Cursor, Write};
+use std::sync::Mutex;
 
 use image::ImageFormat;
 
 use super::dir;
 
 const MISSES: &str = "misses";
+static FACES: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+pub fn face<T>(jid: &str, show: impl FnOnce(Option<&str>) -> T) -> T {
+    let faces = FACES.lock();
+    show(faces.as_ref().ok().and_then(|f| f.get(jid)).map(String::as_str).filter(|p| !p.is_empty()))
+}
+
+pub fn want(jid: &str) -> bool {
+    let Ok(mut faces) = FACES.lock() else { return false };
+    if faces.contains_key(jid) {
+        return false;
+    }
+    let known = find(jid).map(|p| round(&p));
+    let ask = known.is_none() && !missed(jid);
+    faces.insert(jid.into(), known.unwrap_or_default());
+    ask
+}
 
 pub fn find(chat: &str) -> Option<String> {
     let prefix = format!("{chat}.");
@@ -16,7 +35,11 @@ pub fn save(chat: &str, id: &str, bytes: &[u8]) -> Option<String> {
     let path = dir("avatars").join(format!("{chat}.{id}.jpg"));
     std::fs::write(path.with_extension("png"), circle(bytes)?).ok()?;
     std::fs::write(&path, bytes).ok()?;
-    Some(path.to_string_lossy().into_owned())
+    let found = path.to_string_lossy().into_owned();
+    if let Ok(mut faces) = FACES.lock() {
+        faces.insert(chat.into(), round(&found));
+    }
+    Some(found)
 }
 
 pub fn round(path: &str) -> String {

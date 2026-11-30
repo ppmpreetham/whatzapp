@@ -15,6 +15,8 @@ pub enum State {
 #[derive(Default)]
 pub struct Row {
     pub mine: bool,
+    pub by: String,
+    pub from: String,
     pub text: String,
     pub id: String,
     pub ts: u64,

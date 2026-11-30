@@ -10,6 +10,7 @@ pub enum Style {
     Code,
     Mono,
     Link,
+    Mention,
     Quote,
     Bullet,
     Number,
@@ -139,7 +140,7 @@ pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x
             continue;
         }
         let faded = marker.is_some();
-        let colour = if faded { ink.opacity(DIM) } else if has(Style::Link) { link } else { ink };
+        let colour = if faded { ink.opacity(DIM) } else if has(Style::Link) || has(Style::Mention) { link } else { ink };
         if !faded && (has(Style::Code) || has(Style::Mono)) {
             sink.round(Rect::new(x - 1.0, cy - size * 0.7, width + 2.0, size * 1.4), 3.0, shade.opacity(0.25));
         }

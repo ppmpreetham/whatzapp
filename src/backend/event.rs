@@ -47,7 +47,7 @@ pub fn channel() -> Option<(UnboundedReceiver<Event>, UnboundedReceiver<Outgoing
     Some((events, outbox))
 }
 
-fn since_epoch() -> std::time::Duration {
+pub fn since_epoch() -> std::time::Duration {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
 }
 

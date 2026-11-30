@@ -13,8 +13,11 @@ use super::dock::BUTTON;
 use super::embed::{Embed, CARD};
 use super::format;
 use super::image::{Picture, INSET, UNDER};
+use super::person::Person;
 use crate::backend::model::State;
+use crate::components::face;
 use crate::prefs;
+use crate::storage::avatars;
 use crate::theme;
 
 const FONT: f32 = 14.0;
@@ -34,6 +37,9 @@ const CHIP: f32 = 22.0;
 const CHIP_GAP: f32 = 4.0;
 const EDGE: f32 = 6.0;
 const PIN: f32 = 16.0;
+const PERSON: f32 = 28.0;
+const PERSON_GAP: f32 = 8.0;
+const INITIAL: f32 = 13.0;
 const COMPOSER: f32 = 64.0;
 const POP_MS: f32 = 200.0;
 const FADE_MS: f32 = 300.0;
@@ -95,6 +101,8 @@ pub struct Style {
     pub(super) embeds: HashMap<u64, Embed>,
     pub(super) reactions: HashMap<u64, Vec<(String, u32)>>,
     pub(super) keys: HashMap<u64, String>,
+    pub(super) names: HashMap<u64, Person>,
+    pub(super) tags: HashMap<u64, Vec<(usize, usize)>>,
     pub(super) hovered: Option<u64>,
     shown: RefCell<HashMap<u64, Rect>>,
     buttons: Rc<RefCell<HashMap<u64, Rect>>>,
@@ -117,6 +125,8 @@ impl Style {
             embeds: HashMap::new(),
             reactions: HashMap::new(),
             keys: HashMap::new(),
+            names: HashMap::new(),
+            tags: HashMap::new(),
             hovered: None,
             shown: RefCell::new(HashMap::new()),
             buttons: Rc::new(RefCell::new(HashMap::new())),
@@ -150,6 +160,10 @@ impl Style {
 
     pub(super) fn buttons(&self) -> Spots {
         Rc::clone(&self.buttons)
+    }
+
+    fn indent(&self, rec: &Record<'_>) -> f32 {
+        if prefs::PEOPLE.get() && self.names.contains_key(&rec.id) { PERSON + PERSON_GAP } else { 0.0 }
     }
 
     fn below(&self, rec: &Record<'_>) -> f32 {
@@ -193,8 +207,8 @@ impl Measurer for Style {
         LINE
     }
 
-    fn wrap_width(&self, _: &Record<'_>, list_width: f32) -> f32 {
-        ((list_width - SCROLLBAR_WIDTH - 2.0 * SIDE) * WIDEST - 2.0 * PAD_X).max(40.0)
+    fn wrap_width(&self, rec: &Record<'_>, list_width: f32) -> f32 {
+        ((list_width - SCROLLBAR_WIDTH - 2.0 * SIDE - self.indent(rec)) * WIDEST - 2.0 * PAD_X).max(40.0)
     }
 
     fn chrome(&self, rec: &Record<'_>) -> f32 {
@@ -226,7 +240,7 @@ impl ItemPainter for Style {
         let stamp_w = if stamp.is_empty() { 0.0 } else { sink.text_width(stamp, SMALL) };
         let room = if stamp.is_empty() { 0.0 } else { stamp_w + STAMP_GAP } + if ticked { TICKS } else { 0.0 };
         let (w, h) = ((widest + 2.0 * PAD_X + room).max(picture.map_or(0.0, |p| p.w + 2.0 * INSET)).max(self.card(rec).map_or(0.0, |_| CARD + 2.0 * INSET)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above);
-        let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE };
+        let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE + self.indent(rec) };
         let y = r.y + gap(rec) * 0.5;
 
         let (rise, scale) = pop(&d);
@@ -240,6 +254,10 @@ impl ItemPainter for Style {
         if d[TAIL_AT] != 0 && alpha >= 1.0 {
             let q = RADIUS * scale;
             sink.round(Rect::new(if mine { bx + bw - q } else { bx }, by + bh - q, q, q), TAIL * scale, fill);
+        }
+        if let (Some(who), true, true) = (self.names.get(&rec.id), d[TAIL_AT] != 0, prefs::PEOPLE.get()) {
+            let at = Rect::new(r.x + SIDE, by + bh - PERSON, PERSON, PERSON);
+            avatars::face(&who.from, |path| face::draw(sink, at, &who.name, path, INITIAL));
         }
         if let Some(p) = picture {
             let at = Rect::new(bx + INSET * scale, by + INSET * scale, bw - 2.0 * INSET * scale, p.h * scale);
@@ -259,7 +277,8 @@ impl ItemPainter for Style {
             e.draw(sink, at, scale, ink, self.muted);
             sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
         }
-        let marked = format::spans(rec.text);
+        let mut marked = format::spans(rec.text);
+        marked.extend(self.tags.get(&rec.id).into_iter().flatten().map(|&(a, b)| format::Span { range: a..b, style: format::Style::Mention }));
         for i in 0..lines.count() {
             format::draw(sink, &marked, rec.text, lines.line(rec.text, i), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, ink, self.read, self.muted);
         }

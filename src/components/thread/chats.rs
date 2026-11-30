@@ -4,9 +4,13 @@ use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, VecSource};
 
 use super::image::arrived;
+use super::mention;
 use super::rows::{append, mark, new_thread, prepend, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
+use crate::backend::event;
 use crate::backend::model::{Row, State};
+use crate::storage::avatars;
+use crate::utils;
 use crate::components::sidebar::{self, Card, Sidebar};
 
 #[derive(Clone)]
@@ -15,6 +19,7 @@ pub struct Chat {
     ids: HashMap<String, u64>,
     pub name: String,
     pub last: SharedString,
+    pub by: String,
     pub avatar: SharedString,
     pub unread: u32,
     pub archived: bool,
@@ -34,7 +39,7 @@ pub struct Chats {
 
 impl Chat {
     pub fn card(&self) -> Card<'_> {
-        Card { name: &self.name, last: &self.last, avatar: &self.avatar, pinned: self.pinned, muted: self.muted, unread: self.unread, ts: self.ts }
+        Card { name: &self.name, last: &self.last, by: &self.by, avatar: &self.avatar, pinned: self.pinned, muted: self.muted, unread: self.unread, ts: self.ts }
     }
 }
 
@@ -50,17 +55,22 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
         return;
     }
     let at = chats.list.iter().position(|c| c.jid == jid).unwrap_or_else(|| {
-        let name = jid.split('@').next().unwrap_or_default().to_string();
-        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), avatar: SharedString::default(), unread: 0, archived: false, pinned: false, muted: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
+        let name = utils::user(&jid).to_string();
+        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), unread: 0, archived: false, pinned: false, muted: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
         chats.list.len() - 1
     });
     let chat = &mut chats.list[at];
     if !name.is_empty() {
         chat.name = tidy(name);
+        mention::learn(&chat.jid, &chat.name);
     }
     let fresh = row.ts >= chat.ts;
     if fresh {
         chat.last = row.text.clone().into();
+        chat.by = row.by.as_str().into();
+    }
+    if !row.from.is_empty() && avatars::want(&row.from) {
+        event::avatars(vec![row.from.as_str().into()]);
     }
     chat.ts = chat.ts.max(row.ts);
     let id = row.id.clone();
@@ -174,6 +184,9 @@ pub fn tally(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, counts: Vec<(
 }
 
 pub fn avatar(chats: &mut Chats, cx: &mut App, jid: &str, path: String) {
+    for chat in &chats.list {
+        chat.thread.update(cx, |_, cx| cx.notify());
+    }
     if let (Some(at), Some(sidebar)) = (chats.list.iter().position(|c| c.jid == jid), chats.sidebar) {
         let chat = &mut chats.list[at];
         chat.avatar = path.into();
@@ -211,5 +224,8 @@ pub fn restyle(chats: &mut Chats, cx: &mut App) {
             restyled(state);
             cx.notify();
         });
+    }
+    if !chats.list.is_empty() {
+        redraw(chats, cx, 0, chats.list.len() - 1);
     }
 }

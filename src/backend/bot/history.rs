@@ -8,11 +8,16 @@ use whatsapp_rust::types::events::Event as Wa;
 use super::identity::{canon, junk};
 use super::live::pin;
 use super::react::{listed, reaction, tallies, who};
-use crate::backend::event::{emit, Event};
+use crate::backend::event::{emit, since_epoch, Event};
 use crate::backend::link::preview;
 use crate::backend::media::content;
 use crate::backend::model::{Row, State};
 use crate::storage::messages;
+use crate::utils;
+
+fn bare(jid: &str) -> String {
+    jid.split_once('@').map_or_else(|| jid.into(), |(user, server)| format!("{}@{server}", user.split(':').next().unwrap_or_default()))
+}
 
 static CHUNKS: AtomicU32 = AtomicU32::new(0);
 const ON_DEMAND: i32 = 6;
@@ -48,7 +53,9 @@ pub async fn sync(event: &Wa, client: &Client) {
                         let event = match content(message) {
                             Some((text, media)) => {
                                 let mine = key.and_then(|k| k.from_me).unwrap_or(false);
-                                let row = Row { mine, text, id: key.and_then(|k| k.id.clone()).unwrap_or_default(), ts, pin: false, media, link: preview(message), state: delivered(mine, info.status.map(|s| s as i32)), ..Row::default() };
+                                let sender = key.and_then(|k| k.participant.as_deref()).filter(|_| !mine && chat.id.ends_with("@g.us")).map(bare).unwrap_or_default();
+                                let by = if sender.is_empty() { String::new() } else { info.push_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| utils::user(&sender).into()) };
+                                let row = Row { mine, by, from: sender, text, id: key.and_then(|k| k.id.clone()).unwrap_or_default(), ts, pin: false, media, link: preview(message), state: delivered(mine, info.status.map(|s| s as i32)), ..Row::default() };
                                 let who = if mine || !name.is_empty() || chat.id.ends_with("@g.us") { name } else { info.push_name.as_deref().unwrap_or_default() };
                                 Event::Message { chat: chat.id.clone(), name: who.into(), row }
                             }
@@ -60,7 +67,7 @@ pub async fn sync(event: &Wa, client: &Client) {
                 })
                 .collect();
             found.sort_by_key(|(at, _)| *at);
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            let now = since_epoch().as_secs();
             let unread = chat.unread_count.unwrap_or(0).max(u32::from(chat.marked_as_unread.unwrap_or(false)));
             let flags = (sync.sync_type() != ON_DEMAND).then(|| Event::Chat { chat: chat.id.clone(), unread: (unread > 0).then_some(unread), archived: chat.archived.filter(|&a| a), pinned: (chat.pinned.unwrap_or(0) > 0).then_some(true), muted: (chat.mute_end_time.unwrap_or(0) > now).then_some(true) });
             found.into_iter().map(|(_, event)| event).chain(flags)

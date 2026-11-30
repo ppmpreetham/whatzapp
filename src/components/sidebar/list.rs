@@ -45,6 +45,7 @@ pub fn chat(list: &List<VecSource, Rows>, item: usize) -> Option<usize> {
 pub struct Card<'a> {
     pub name: &'a str,
     pub last: &'a str,
+    pub by: &'a str,
     pub avatar: &'a str,
     pub pinned: bool,
     pub muted: bool,
@@ -53,9 +54,9 @@ pub struct Card<'a> {
 }
 
 fn row(card: &Card) -> Vec<u8> {
-    let preview: String = card.last.lines().next().unwrap_or("").chars().take(PREVIEW_CHARS).collect();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let when = if card.ts == 0 { String::new() } else { crate::components::thread::label(card.ts, now) };
+    let who = if crate::prefs::SENDER.get() && !card.by.is_empty() { format!("{}: ", card.by) } else { String::new() };
+    let preview: String = who.chars().chain(card.last.lines().next().unwrap_or("").chars()).take(PREVIEW_CHARS).collect();
+    let when = if card.ts == 0 { String::new() } else { crate::components::thread::label(card.ts, crate::backend::event::since_epoch().as_secs()) };
     format!("{preview}\0{}\0{}\0{}\0{}\0{when}", avatars::round(card.avatar), u8::from(card.pinned), card.unread, u8::from(card.muted)).into_bytes()
 }
 

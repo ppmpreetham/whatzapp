@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use blenderui::prelude::*;
 use blenderui::vlist::{theme_palette, ItemPainter, Lines, Measurer, PaintSink, Palette, Record, Rect, Rgba, SCROLLBAR_WIDTH};
 
+use crate::components::face;
 use crate::theme;
 
 // for testing rn, maybe will standardize later.
@@ -102,17 +103,10 @@ impl ItemPainter for Rows {
             sink.round(card, 8.0, self.hover);
         }
         let (ax, ay) = (card.x + PAD, card.y + PAD);
-        sink.round(Rect::new(ax, ay, AVATAR, AVATAR), AVATAR / 2.0, self.chip);
         let mut parts = std::str::from_utf8(rec.data).unwrap_or("").split('\0');
         let (preview, avatar) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
         let (pinned, unread, muted, when) = (parts.next() == Some("1"), parts.next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(0), parts.next() == Some("1"), parts.next().unwrap_or(""));
-        if avatar.is_empty() {
-            let letter: String = rec.text.chars().next().map_or_else(|| "?".into(), |c| c.to_uppercase().collect());
-            let lw = sink.text_width(&letter, 18.0);
-            sink.text(ax + (AVATAR - lw) / 2.0, ay + AVATAR / 2.0, &letter, 18.0, self.ink);
-        } else {
-            sink.image(Rect::new(ax, ay, AVATAR, AVATAR), avatar);
-        }
+        face::draw(sink, Rect::new(ax, ay, AVATAR, AVATAR), rec.text, Some(avatar).filter(|a| !a.is_empty()), 18.0);
 
         let (x, right) = (ax + AVATAR + GAP, card.x + card.w - PAD);
         let stamp = sink.text_width(when, SMALL);

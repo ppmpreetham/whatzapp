@@ -11,7 +11,7 @@ use crate::storage::db::{chats, merge};
 const RECENT: u32 = 100;
 pub const PAGE: u32 = 50;
 const OPEN: usize = 30;
-const ROWS: &str = "SELECT mine, text, id, ts, pin, state, kind, w, h, hash, cached FROM (SELECT seq, mine, text, id, ts, pin, state, kind, w, h, hash, EXISTS(SELECT 1 FROM thumbs WHERE thumbs.hash = messages.hash) AS cached FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
+const ROWS: &str = "SELECT mine, text, id, ts, pin, state, kind, w, h, hash, cached, who, src FROM (SELECT seq, mine, text, id, ts, pin, state, kind, w, h, hash, who, src, EXISTS(SELECT 1 FROM thumbs WHERE thumbs.hash = messages.hash) AS cached FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
 const TALLY: &str = "SELECT emoji, COUNT(*) FROM reactions WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2 GROUP BY emoji ORDER BY COUNT(*) DESC, emoji";
 const TALLIES: &str = "SELECT id, emoji, COUNT(*) FROM reactions WHERE chat = ?1 GROUP BY id, emoji ORDER BY COUNT(*) DESC, emoji";
 const LINKS: &str = "SELECT id, url, title, descr, hash FROM links WHERE chat = ?1";
@@ -22,7 +22,7 @@ fn rows(db: &Connection, chat: i64, limit: u32, skip: usize) -> rusqlite::Result
     let mut rows = page
         .query_map(params![chat, limit, skip as i64], |r| {
             let media = Media { kind: r.get(6)?, w: r.get(7)?, h: r.get(8)?, hash: r.get(9)?, cached: r.get(10)?, ..Media::default() };
-            Ok(Row { mine: r.get(0)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, media: (media.kind != 0).then_some(media), state: State::from_repr(r.get(5)?).unwrap_or_default(), ..Row::default() })
+            Ok(Row { mine: r.get(0)?, by: r.get(11)?, from: r.get(12)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, media: (media.kind != 0).then_some(media), state: State::from_repr(r.get(5)?).unwrap_or_default(), ..Row::default() })
         })?
         .collect::<rusqlite::Result<Vec<Row>>>()?;
     let mut tallies: HashMap<String, Vec<(String, u32)>> = HashMap::new();

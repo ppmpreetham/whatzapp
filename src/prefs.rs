@@ -51,7 +51,10 @@ pub static MARKS: Flag = Flag::new("marks", "Show formatting marks", "Keep the *
 pub static LINKS: Flag = Flag::new("links", "Show link previews", "Show a card with a link's title and picture when its message has one.", true, None);
 pub static OTHERS: Flag = Flag::new("others", "Show previews for links I didn't send", "Also show cards for links other people sent you.", true, Some(&LINKS));
 
-pub static ALL: [&Flag; 3] = [&MARKS, &LINKS, &OTHERS];
+pub static PEOPLE: Flag = Flag::new("people", "Show people beside group messages", "Put a small picture or initial beside each person's messages in group chats.", true, None);
+pub static SENDER: Flag = Flag::new("sender", "Show who sent a group's last message", "Put the sender's name before the preview in the chat list.", true, None);
+
+pub static ALL: [&Flag; 5] = [&MARKS, &LINKS, &OTHERS, &PEOPLE, &SENDER];
 
 pub fn embed() -> Embed {
     match EMBED.load(Ordering::Relaxed) {
