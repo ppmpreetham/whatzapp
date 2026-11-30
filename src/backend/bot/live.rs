@@ -10,6 +10,7 @@ use crate::backend::kind::Kind;
 use crate::backend::media::{content, Media};
 use crate::backend::model::{Row, State, ME};
 use crate::backend::poll::{poll, Poll};
+use crate::backend::quote::quote;
 
 pub fn pin(message: &wa::Message, chat: &str) -> Option<Event> {
     let pin = message.pin_in_chat_message.as_option()?;
@@ -29,7 +30,7 @@ pub async fn incoming(ctx: &MessageContext) {
         let group = source.is_group && !source.is_from_me;
         let by = if !group { "" } else if ctx.info.push_name.is_empty() { source.sender.user.as_str() } else { ctx.info.push_name.as_str() };
         let from = if group { source.sender.to_non_ad().to_string() } else { String::new() };
-        let row = Row { mine: source.is_from_me, kind, by: by.into(), from, text, id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false, media, link: preview(&ctx.message), poll: poll(&ctx.message).map(|(_, p)| Poll { creator: source.sender.to_non_ad().to_string(), ..p }), state: if source.is_from_me { State::Sent } else { State::None }, ..Row::default() };
+        let row = Row { mine: source.is_from_me, kind, by: by.into(), from, text, id: ctx.info.id.to_string(), ts: ctx.info.timestamp.timestamp() as u64, pin: false, media, link: preview(&ctx.message), poll: poll(&ctx.message).map(|(_, p)| Poll { creator: source.sender.to_non_ad().to_string(), ..p }), quote: quote(&ctx.message), state: if source.is_from_me { State::Sent } else { State::None }, ..Row::default() };
         Event::Message { chat: chat.as_str().into(), name: name.into(), row }
     };
     log::info!("live {} from {chat} offline={} text={}", ctx.info.id, ctx.info.is_offline, ctx.message.text_content().is_some());

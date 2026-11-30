@@ -5,7 +5,7 @@ use super::poll::poll;
 use crate::utils;
 use whatsapp_rust::waproto::buffa::Message as _;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Media {
     pub name: String,
     pub w: u32,

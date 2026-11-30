@@ -8,15 +8,25 @@ use super::react::apply;
 use super::receipts::status;
 use crate::backend::event::{emit, since_epoch, Event};
 use crate::backend::model::{Row, State, ME};
+use crate::backend::quote::Quote;
 use crate::storage::messages::{self, PAGE};
 
 static ASKED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
-pub async fn deliver(client: &Client, chat: String, text: String, id: String) {
+fn context(client: &Client, quote: &Quote) -> wa::ContextInfo {
+    let from = if quote.from == ME { client.pn().map(|me| me.to_non_ad().to_string()) } else { Some(quote.from.clone()) };
+    let mut ctx = wa::ContextInfo::default();
+    ctx.stanza_id = Some(quote.id.clone());
+    ctx.participant = from;
+    ctx.quoted_message = wa::Message::text(quote.text.as_str()).into();
+    ctx
+}
+
+pub async fn deliver(client: &Client, chat: String, text: String, id: String, quote: Option<Quote>) {
     log::info!("sending to {chat}");
     let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return log::error!("send: bad jid {chat} or id {id}") };
-    let request = SendRequest::new(&to, wa::Message::text(text.as_str())).with_options(SendOptions::default().with_message_id(message_id));
-    let row = Row { mine: true, text, id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::None, ..Row::default() };
+    let request = SendRequest::new(&to, quote.as_ref().map_or_else(|| wa::Message::text(text.as_str()), |q| wa::Message::text_with_context(text.as_str(), context(client, q)))).with_options(SendOptions::default().with_message_id(message_id));
+    let row = Row { mine: true, text, id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::None, quote, ..Row::default() };
     messages::save(&mut [Event::Message { chat: chat.clone(), name: String::new(), row }]);
     match client.send(request).await {
         Ok(_) => {

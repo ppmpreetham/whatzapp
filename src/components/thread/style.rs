@@ -11,6 +11,7 @@ use blenderui::vlist::{
 use super::clock::hhmm;
 use super::dock::BUTTON;
 use super::document::{self, Document};
+use super::reply::{self, Reply};
 use super::embed::{Embed, CARD};
 use super::format;
 use super::image::{Picture, INSET, UNDER};
@@ -121,6 +122,7 @@ pub struct Style {
     pub(super) embeds: HashMap<u64, Embed>,
     pub(super) polls: HashMap<u64, Poll>,
     pub(super) documents: HashMap<u64, Document>,
+    pub(super) replies: HashMap<u64, Reply>,
     pub(super) reactions: HashMap<u64, Vec<(String, u32)>>,
     pub(super) keys: HashMap<u64, String>,
     pub(super) names: HashMap<u64, Person>,
@@ -149,6 +151,7 @@ impl Style {
             embeds: HashMap::new(),
             polls: HashMap::new(),
             documents: HashMap::new(),
+            replies: HashMap::new(),
             reactions: HashMap::new(),
             keys: HashMap::new(),
             names: HashMap::new(),
@@ -194,7 +197,7 @@ impl Style {
     }
 
     fn solid(&self, rec: &Record<'_>) -> Option<f32> {
-        let kinds = [self.pictures.get(&rec.id).map(|p| p.w + 2.0 * INSET), self.card(rec).map(|_| CARD + 2.0 * INSET), self.polls.get(&rec.id).map(|_| BUBBLE), self.documents.get(&rec.id).map(|_| BUBBLE)];
+        let kinds = [self.pictures.get(&rec.id).map(|p| p.w + 2.0 * INSET), self.card(rec).map(|_| CARD + 2.0 * INSET), self.polls.get(&rec.id).map(|_| BUBBLE), self.documents.get(&rec.id).map(|_| BUBBLE), self.replies.get(&rec.id).map(|_| reply::MIN)];
         kinds.into_iter().flatten().next()
     }
 
@@ -237,14 +240,23 @@ impl Style {
         }
     }
 
+    fn shift(&self, rec: &Record<'_>) -> f32 {
+        self.replies.get(&rec.id).map_or(0.0, reply::height)
+    }
+
     fn above(&self, rec: &Record<'_>) -> f32 {
-        match self.pictures.get(&rec.id) {
+        self.shift(rec)
+            + match self.pictures.get(&rec.id) {
             Some(p) if rec.text.is_empty() => p.h + 2.0 * INSET - 2.0 * PAD_Y - LINE,
             Some(p) => p.h + INSET - PAD_Y + UNDER,
             None => match self.documents.get(&rec.id) {
                 Some(_) if rec.text.is_empty() => document::HEIGHT - LINE - 2.0 * PAD_Y,
                 Some(_) => document::END - PAD_Y,
-                None => self.card(rec).map_or(0.0, |e| e.height() + INSET - PAD_Y + UNDER),
+                None => match self.card(rec) {
+                    Some(e) => e.height() + INSET - PAD_Y + UNDER,
+                    None if self.shift(rec) > 0.0 => INSET - PAD_Y,
+                    None => 0.0,
+                },
             },
         }
     }
@@ -292,6 +304,7 @@ impl ItemPainter for Style {
         let bare = picture.is_some() && rec.text.is_empty();
         let loose = picture.is_some_and(|p| p.loose);
         let above = self.above(rec);
+        let shift = self.shift(rec);
         let alone = self.alone(rec, lines.count());
         let spare: &[char] = if alone { &[' ', '\n', FIGURE] } else { &[' ', '\n'] };
         let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end_matches(spare), FONT)));
@@ -324,12 +337,17 @@ impl ItemPainter for Style {
             sink.round(Rect::new(if mine { bx + bw - q } else { bx }, by + bh - q, q, q), TAIL * scale, fill);
         }
         let mut hot = Vec::new();
+        if let Some(r) = self.replies.get(&rec.id) {
+            let at = reply::area(Rect::new(bx, by, bw, bh), INSET, r, scale);
+            reply::draw(sink, at, r, scale, ink, quiet);
+            hot.push((at, reply::PART));
+        }
         if let (Some(who), true, true) = (self.names.get(&rec.id), d[TAIL_AT] != 0, prefs::PEOPLE.get()) {
             let at = Rect::new(r.x + SIDE, by + bh - (PAD_Y + LINE / 2.0) * scale - PERSON / 2.0, PERSON, PERSON);
             avatars::face(&who.from, |path| face::draw(sink, at, &who.name, path, INITIAL));
         }
         if let Some(p) = picture {
-            let at = Rect::new(bx + INSET * scale, by + INSET * scale, bw - 2.0 * INSET * scale, p.h * scale);
+            let at = Rect::new(bx + INSET * scale, by + (INSET + shift) * scale, bw - 2.0 * INSET * scale, p.h * scale);
             if p.path.is_empty() {
                 sink.round(at, 8.0, self.muted.opacity(0.25));
             } else {
@@ -344,12 +362,12 @@ impl ItemPainter for Style {
             }
             self.shown.borrow_mut().insert(rec.id, at);
         } else if let Some(e) = self.card(rec) {
-            let at = Rect::new(bx + INSET * scale, by + INSET * scale, bw - 2.0 * INSET * scale, e.height() * scale);
+            let at = Rect::new(bx + INSET * scale, by + (INSET + shift) * scale, bw - 2.0 * INSET * scale, e.height() * scale);
             e.draw(sink, at, scale, ink, quiet);
             hot.push((at, LINK));
             sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
         } else if let Some(doc) = self.documents.get(&rec.id) {
-            let at = document::area(Rect::new(bx, by, bw, bh), scale);
+            let at = document::area(Rect::new(bx, by + shift * scale, bw, bh), scale);
             document::draw(sink, at, doc, scale, ink, quiet, rec.text.is_empty().then_some((if ticked { TICKS } else { 0.0 } + stamp_w) * scale));
             hot.push((at, document::PART));
         }

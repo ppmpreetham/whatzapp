@@ -1,6 +1,6 @@
 use whatsapp_rust::prelude::*;
 
-use crate::backend::model::Row;
+use crate::backend::model::{Row, ME};
 use crate::utils;
 
 pub fn junk(chat: &str) -> bool {
@@ -17,6 +17,10 @@ pub async fn canon(client: &Client, chat: &str) -> String {
 
 pub async fn normalize(client: &Client, row: &mut Row) {
     row.from = canon(client, &row.from).await;
+    if let Some(quote) = &mut row.quote {
+        let from = canon(client, &quote.from).await;
+        quote.from = if client.pn().is_some_and(|me| me.to_non_ad().to_string() == from) { ME.into() } else { from };
+    }
     let mut numbers = Vec::new();
     for r in utils::tags(&row.text) {
         let jid = canon(client, &format!("{}@lid", &row.text[r.start..r.end])).await;

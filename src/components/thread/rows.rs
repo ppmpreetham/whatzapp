@@ -4,6 +4,7 @@ use blenderui::vlist::{ItemSource, List, ListState, ListView, Message, Options, 
 use super::document::document;
 use super::embed::embed;
 use super::format;
+use super::reply::reply;
 use super::image::picture;
 use super::{mention, person};
 use super::person::Person;
@@ -55,6 +56,7 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     style.pictures.extend(picture(row.media.as_ref(), &row.id, row.kind).map(|p| (id, p)));
     style.embeds.extend(embed(row.link.as_ref()).map(|e| (id, e)));
     style.documents.extend(document(row.media.as_ref(), row.kind).map(|d| (id, d)));
+    style.replies.extend(reply(row.quote.as_ref()).map(|r| (id, r)));
     style.polls.extend(row.poll.map(|o| (id, o)));
     style.reactions.insert(id, row.reactions);
     style.keys.insert(id, row.id);
@@ -100,6 +102,7 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> u64 {
     style.pictures.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, picture(row.media.as_ref(), &row.id, row.kind)?))));
     style.embeds.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, embed(row.link.as_ref())?))));
     style.documents.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, document(row.media.as_ref(), row.kind)?))));
+    style.replies.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, reply(row.quote.as_ref())?))));
     style.polls.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, row.poll.clone()?))));
     let bytes = messages.iter().map(|m| m.text.len() as u64).sum();
     v.prepend(messages);

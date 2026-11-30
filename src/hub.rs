@@ -4,6 +4,7 @@ use blenderui::motion::{use_motion_value, MotionValue};
 use blenderui::prelude::*;
 
 use crate::backend::attachment::Attachment;
+use crate::backend::quote::Quote;
 use crate::backend::session::Session;
 use crate::components::conversation::{Find, Shortcode};
 use crate::components::sidebar::{filter, Sidebar, Tab};
@@ -30,6 +31,7 @@ pub struct Hub {
     pub settings: Signal<bool>,
     pub view: Signal<Option<String>>,
     pub upload: Signal<Vec<Attachment>>,
+    pub reply: Signal<Option<Quote>>,
     pub embed: Signal<Embed>,
     pub prefs: Signal<u32>,
     pub fonts: Signal<HashMap<String, Phase>>,
@@ -57,6 +59,7 @@ impl Hub {
             settings: use_signal(false),
             view: use_signal(None),
             upload: use_signal(Vec::new()),
+            reply: use_signal(None),
             embed: use_signal(prefs::embed()),
             prefs: use_signal(0),
             fonts: use_signal(fonts::phases()),

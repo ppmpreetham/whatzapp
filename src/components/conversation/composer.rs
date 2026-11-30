@@ -5,10 +5,12 @@ use super::emoji::Emoji;
 use super::picker::Pick;
 use super::shortcode::{accept, Shortcode, Shortcodes};
 use crate::backend::event;
+use crate::backend::quote::Quote;
+use crate::components::thread::name;
 use crate::components::thread::Chats;
 
 #[component]
-pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Shortcode) {
+pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Shortcode, reply: Signal<Option<Quote>>) {
     let draft = use_signal(String::new());
     let ready = draft.with(|d| !d.trim().is_empty());
 
@@ -17,12 +19,28 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
         if text.is_empty() {
             return;
         }
-        inbox.with(|c| c.list.get(chat).map(|c| event::send(&c.jid, &text)));
+        inbox.with(|c| c.list.get(chat).map(|c| event::send(&c.jid, &text, reply.update_untracked(Option::take))));
         draft.set(String::new());
     };
 
+    use_effect!(move || reply.set(None), [chat]);
+    let quoted = reply.with(|r| r.as_ref().map(|q| (name(&q.from), q.line())));
+
     rsx! {
-        <div class="absolute bottom-0 left-0 right-[10px] flex items-end gap-2 px-4 pt-2 pb-4">
+        <div class="absolute bottom-0 left-0 right-[10px] flex flex-col px-4 pt-2 pb-4">
+            {match quoted {
+                Some((who, line)) => rsx! {
+                    <div class="flex items-center gap-2 mb-2 pl-3.5 pr-1 py-1.5 rounded-xl bg-[color:var(--wz-surface)]">
+                        <div class="flex-1 min-w-0 flex flex-col">
+                            <span class="truncate text-xs font-bold text-[color:var(--wz-accent)]">{who}</span>
+                            <span class="truncate text-sm text-[color:var(--wz-muted)]">{line}</span>
+                        </div>
+                        <div class="shrink-0 size-8 rounded-full flex items-center justify-center cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| { reply.set(None); w.repaint(); }}><img src="public/icons/close.svg" width="16" height="16" /></div>
+                    </div>
+                },
+                None => rsx! { <div /> },
+            }}
+            <div class="flex items-end gap-2">
             <Shortcodes draft={draft} list={list} />
             <Emoji pick={Pick::Draft(draft, "composer")} right={false} />
             <Attach />
@@ -45,6 +63,7 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
             </label>
             <div class={if ready { "shrink-0 size-10 rounded-[20px] flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-95 cursor-pointer bg-[color:var(--wz-accent)]" } else { "shrink-0 size-10 rounded-[20px] flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-95 cursor-default bg-[color:var(--wz-chip)]" }} onClick={move || send()}>
                 <img src={if ready { "public/icons/send-ready.svg" } else { "public/icons/send.svg" }} width="16" height="16" />
+            </div>
             </div>
         </div>
     }

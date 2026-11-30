@@ -5,10 +5,11 @@ use blenderui::vlist::variable_list;
 
 use crate::backend::event;
 use crate::backend::poll::Poll;
-use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, attachment, select, visit, voters, zoom, FILE, LINK, OPTION, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot};
+use crate::backend::quote::Quote;
+use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, attachment, jump, select, target, visit, voters, zoom, FILE, LINK, OPTION, REPLY, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot};
 
 #[component]
-pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
+pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, reply: Signal<Option<Quote>>) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
     let open = use_signal(None::<Anchor>);
     let pointing = use_signal(false);
@@ -21,6 +22,15 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
 
     rsx! {
         <div id="feed" class={if pointing.get() { "relative flex-1 min-h-0 cursor-pointer" } else { "relative flex-1 min-h-0" }}
+             onDoubleClick={move |_, w, cx| {
+                 let Some(thread) = thread else { return };
+                 let state = thread.read(cx);
+                 if let Some(quote) = hovered(state).and_then(|i| inbox.with(|c| c.list.get(chat).and_then(|c| target(i, state, &c.jid)))) {
+                     reply.set(Some(quote));
+                     w.focus_input("composer");
+                     w.repaint();
+                 }
+             }}
              onContextMenu={move |e, w, cx| {
                  let (Some(thread), Some(at)) = (thread, w.bounds_of("feed")) else { return };
                  let state = thread.read(cx);
@@ -43,6 +53,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
                             3 => zoom(i, list, view),
                             VOTES => voters(i, list, ballot),
                             FILE => attachment(i, list, jid),
+                            REPLY => jump(i, list),
                             n if n >= OPTION => answer(i, (n - OPTION) as usize, list, jid),
                             n if n >= LINK => visit(i, n - LINK, list),
                             _ => {}

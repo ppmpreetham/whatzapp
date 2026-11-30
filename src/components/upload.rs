@@ -25,8 +25,8 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
     let (file, ext) = (&files[now], utils::extension(&files[now].name));
     let mime = utils::mime(&file.name);
     let kind = if ext.is_empty() { "File".to_string() } else { format!("{ext} file") };
-    let details = format!("{} \u{00B7} {mime}", utils::size(file.size));
-    let modified = format!("Modified {}", label(file.modified, since_epoch().as_secs()));
+    let kind = if mime == "application/octet-stream" { kind } else { format!("{kind} \u{00B7} {mime}") };
+    let details = format!("{} \u{00B7} Modified {}", utils::size(file.size), label(file.modified, since_epoch().as_secs()));
     let tiles: Vec<(usize, String)> = files.iter().enumerate().map(|(i, f)| (i, icons::path(&f.name))).collect();
 
     rsx! {
@@ -37,11 +37,11 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
                 <div class="size-9" />
             </div>
             <div class="flex-1 min-h-0 flex items-center justify-center">
-                <div class="w-[420px] h-[260px] flex flex-col items-center justify-center gap-2 rounded-xl bg-[color:var(--wz-surface)]">
-                    <img src={icons::path(&file.name)} width="72" height="72" />
-                    <span class="pt-2 text-lg">{kind}</span>
-                    <span class="text-xs text-[color:var(--wz-muted)]">{details}</span>
-                    <span class="text-xs text-[color:var(--wz-muted)]">{modified}</span>
+                <div class="select-none w-[360px] max-w-full px-6 py-10 flex flex-col items-center gap-1 rounded-2xl bg-[color:var(--wz-surface)]">
+                    <img src={icons::path(&file.name)} width="80" height="80" />
+                    <span class="mt-4 max-w-full truncate text-base">{file.name.clone()}</span>
+                    <span class="text-sm text-[color:var(--wz-muted)]">{kind}</span>
+                    <span class="text-sm text-[color:var(--wz-muted)]">{details}</span>
                 </div>
             </div>
             <div class="shrink-0 flex justify-center px-4 pb-4">
