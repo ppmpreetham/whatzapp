@@ -1,3 +1,4 @@
+use super::kind::Kind;
 use super::link::Link;
 use super::media::Media;
 
@@ -15,6 +16,7 @@ pub enum State {
 #[derive(Default)]
 pub struct Row {
     pub mine: bool,
+    pub kind: Kind,
     pub by: String,
     pub from: String,
     pub text: String,

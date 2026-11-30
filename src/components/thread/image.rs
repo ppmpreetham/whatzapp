@@ -3,7 +3,7 @@ use blenderui::vlist::{ItemSource, List, VecSource};
 
 use super::style::{now_ms, Style};
 use crate::backend::event;
-use crate::backend::media::{Media, IMAGE};
+use crate::backend::media::Media;
 use crate::storage::media::{full, thumb};
 
 const WIDE: f32 = 280.0;
@@ -22,7 +22,7 @@ pub struct Picture {
 }
 
 pub fn picture(media: Option<&Media>, id: &str) -> Option<Picture> {
-    let media = media.filter(|m| m.kind == IMAGE && !m.hash.is_empty())?;
+    let media = media.filter(|m| !m.hash.is_empty())?;
     let h = if media.w * media.h == 0 { WIDE } else { (WIDE * media.h as f32 / media.w as f32).min(TALL) };
     let sharp = full(&media.hash);
     let path = sharp.clone().or_else(|| media.cached.then(|| thumb(&media.hash)).flatten()).unwrap_or_default();

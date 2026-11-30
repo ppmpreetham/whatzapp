@@ -4,6 +4,7 @@ use rusqlite::{params, Connection};
 
 use crate::backend::event::Event;
 use crate::backend::link::Link;
+use crate::backend::kind::Kind;
 use crate::backend::media::Media;
 use crate::backend::model::{Row, State};
 use crate::storage::db::{chats, merge};
@@ -21,8 +22,9 @@ fn rows(db: &Connection, chat: i64, limit: u32, skip: usize) -> rusqlite::Result
     let mut page = db.prepare(ROWS)?;
     let mut rows = page
         .query_map(params![chat, limit, skip as i64], |r| {
-            let media = Media { kind: r.get(6)?, w: r.get(7)?, h: r.get(8)?, hash: r.get(9)?, cached: r.get(10)?, ..Media::default() };
-            Ok(Row { mine: r.get(0)?, by: r.get(11)?, from: r.get(12)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, media: (media.kind != 0).then_some(media), state: State::from_repr(r.get(5)?).unwrap_or_default(), ..Row::default() })
+            let kind = Kind::from_repr(r.get(6)?).unwrap_or_default();
+            let media = Media { w: r.get(7)?, h: r.get(8)?, hash: r.get(9)?, cached: r.get(10)?, ..Media::default() };
+            Ok(Row { mine: r.get(0)?, by: r.get(11)?, from: r.get(12)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, kind, media: (kind == Kind::Image).then_some(media), state: State::from_repr(r.get(5)?).unwrap_or_default(), ..Row::default() })
         })?
         .collect::<rusqlite::Result<Vec<Row>>>()?;
     let mut tallies: HashMap<String, Vec<(String, u32)>> = HashMap::new();

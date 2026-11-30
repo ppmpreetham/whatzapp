@@ -26,7 +26,7 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                 let (id, stored): (i64, String) = tx.query_row(CHAT, params![&*chat, given, PUSH], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 *name = stored;
                 let m = row.media.as_ref();
-                let at = params![id, row.mine, row.text, row.id, row.ts as i64, m.map_or(0, |m| m.kind), m.map_or(0, |m| m.w), m.map_or(0, |m| m.h), m.map_or(0, |m| m.size as i64), m.map_or("", |m| m.mime.as_str()), m.map_or("", |m| m.hash.as_str()), m.map_or(&[][..], |m| m.desc.as_slice()), row.by, row.from];
+                let at = params![id, row.mine, row.text, row.id, row.ts as i64, row.kind as u8, m.map_or(0, |m| m.w), m.map_or(0, |m| m.h), m.map_or(0, |m| m.size as i64), m.map_or("", |m| m.mime.as_str()), m.map_or("", |m| m.hash.as_str()), m.map_or(&[][..], |m| m.desc.as_slice()), row.by, row.from];
                 tx.execute(APPEND, at)?;
                 if let Some(m) = m.filter(|m| !m.hash.is_empty() && !m.thumb.is_empty()) {
                     tx.execute(THUMB, params![m.hash, m.thumb])?;

@@ -4,20 +4,30 @@ use blenderui::vars;
 use blenderui::vlist::variable_list;
 
 use crate::backend::event;
-use crate::components::thread::{anchor, copy, download, hover, select, visit, zoom, LINK, Anchor, Chats, Dock};
+use crate::components::thread::{anchor, copy, download, hover, hovered, select, visit, zoom, LINK, Anchor, Chats, Dock, Menu, Spot};
 
 #[component]
 pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
     let open = use_signal(None::<Anchor>);
     let pointing = use_signal(false);
+    let menu = use_signal(None::<Spot>);
     let hitting = jid.clone();
     let beat = use_motion_value(0.0);
     let _ = beat.get();
     use_effect!(move || open.set(None), [chat]);
 
     rsx! {
-        <div class={if pointing.get() { "relative flex-1 min-h-0 cursor-pointer" } else { "relative flex-1 min-h-0" }}>
+        <div id="feed" class={if pointing.get() { "relative flex-1 min-h-0 cursor-pointer" } else { "relative flex-1 min-h-0" }}
+             onContextMenu={move |e, w, cx| {
+                 let (Some(thread), Some(at)) = (thread, w.bounds_of("feed")) else { return };
+                 let state = thread.read(cx);
+                 let Some(i) = hovered(state) else { return };
+                 let text = state.source.get(i).map(|m| m.text.clone()).unwrap_or_default();
+                 let anchor = inbox.with(|c| c.list.get(chat).map(|c| anchor(i, state, &c.jid))).flatten();
+                 menu.set(Some(Spot { x: e.position.x.0 - at.origin.x, y: e.position.y.0 - at.origin.y, text, anchor }));
+                 w.repaint();
+             }}>
             {match thread {
                 Some(thread) => rsx! { {variable_list(&thread)
                     .on_item_click(select)
@@ -42,6 +52,10 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
             }}
             {match open.get() {
                 Some(_) => rsx! { <Dock open={open} /> },
+                None => rsx! { <div /> },
+            }}
+            {match menu.get() {
+                Some(spot) => rsx! { <Menu spot={spot} menu={menu} open={open} /> },
                 None => rsx! { <div /> },
             }}
         </div>

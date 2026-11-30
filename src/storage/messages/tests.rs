@@ -1,7 +1,8 @@
 use super::*;
 use crate::backend::event::Event;
 use crate::backend::link::Link;
-use crate::backend::media::{Media, IMAGE};
+use crate::backend::kind::Kind;
+use crate::backend::media::Media;
 use crate::backend::model::{Row, State};
 use crate::storage::db::chats;
 
@@ -71,12 +72,12 @@ fn replays_the_newest_per_chat_in_order_and_keeps_names() {
     let shown: Vec<_> = replay().filter_map(|e| if let Event::Message { row, .. } = e { Some(row) } else { None }).filter(|r| r.id == "m60").collect();
     assert_eq!(shown[0].reactions, [("heart".to_string(), 2)]);
 
-    let media = Media { kind: IMAGE, w: 640, h: 480, size: 9, mime: "image/jpeg".into(), hash: "ab12".into(), desc: vec![1, 2], thumb: vec![7, 7], cached: true };
-    let row = Row { mine: false, id: "img".into(), text: "Photo".into(), ts: 5, pin: false, media: Some(media), state: State::None, ..Row::default() };
+    let media = Media { w: 640, h: 480, size: 9, mime: "image/jpeg".into(), hash: "ab12".into(), desc: vec![1, 2], thumb: vec![7, 7], cached: true };
+    let row = Row { mine: false, kind: Kind::Image, id: "img".into(), text: "Photo".into(), ts: 5, pin: false, media: Some(media), state: State::None, ..Row::default() };
     save(&mut [Event::Message { chat: "c@s".into(), name: String::new(), row }]);
     let db = chats().unwrap();
     let stored: (u8, u32, u32, i64, String, String, Vec<u8>) = db.query_row("SELECT kind, w, h, size, mime, hash, desc FROM messages WHERE id = 'img'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))).unwrap();
-    assert_eq!(stored, (IMAGE, 640, 480, 9, "image/jpeg".into(), "ab12".into(), vec![1, 2]));
+    assert_eq!(stored, (Kind::Image as u8, 640, 480, 9, "image/jpeg".into(), "ab12".into(), vec![1, 2]));
     assert_eq!(db.query_row("SELECT bytes FROM thumbs WHERE hash = 'ab12'", [], |r| r.get::<_, Vec<u8>>(0)).unwrap(), vec![7, 7]);
     drop(db);
 

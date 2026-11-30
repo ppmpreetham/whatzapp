@@ -47,14 +47,20 @@ impl Flag {
     }
 }
 
-pub static MARKS: Flag = Flag::new("marks", "Show formatting marks", "Keep the *, _, ~ and ` characters visible around styled text.", false, None);
-pub static LINKS: Flag = Flag::new("links", "Show link previews", "Show a card with a link's title and picture when its message has one.", true, None);
-pub static OTHERS: Flag = Flag::new("others", "Show previews for links I didn't send", "Also show cards for links other people sent you.", true, Some(&LINKS));
+macro_rules! flags {
+    ($($id:ident: $name:literal, $label:literal, $hint:literal, $default:literal, $parent:expr;)*) => {
+        $(pub static $id: Flag = Flag::new($name, $label, $hint, $default, $parent);)*
+        pub static ALL: &[&Flag] = &[$(&$id),*];
+    };
+}
 
-pub static PEOPLE: Flag = Flag::new("people", "Show people beside group messages", "Put a small picture or initial beside each person's messages in group chats.", true, None);
-pub static SENDER: Flag = Flag::new("sender", "Show who sent a group's last message", "Put the sender's name before the preview in the chat list.", true, None);
-
-pub static ALL: [&Flag; 5] = [&MARKS, &LINKS, &OTHERS, &PEOPLE, &SENDER];
+flags! {
+    MARKS: "marks", "Show formatting marks", "Keep the *, _, ~ and ` characters visible around styled text.", false, None;
+    LINKS: "links", "Show link previews", "Show a card with a link's title and picture when its message has one.", true, None;
+    OTHERS: "others", "Show previews for links I didn't send", "Also show cards for links other people sent you.", true, Some(&LINKS);
+    PEOPLE: "people", "Show people beside group messages", "Put a small picture or initial beside each person's messages in group chats.", true, None;
+    SENDER: "sender", "Show who sent a group's last message", "Put the sender's name before the preview in the chat list.", true, None;
+}
 
 pub fn embed() -> Embed {
     match EMBED.load(Ordering::Relaxed) {

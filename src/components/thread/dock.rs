@@ -41,6 +41,10 @@ pub struct Anchor {
     mine: bool,
 }
 
+pub fn hovered(list: &List<VecSource, Style>) -> Option<usize> {
+    list.source.index_of(list.style.hovered?)
+}
+
 pub fn hover(item: Option<usize>, list: &mut List<VecSource, Style>) {
     list.style.hovered = item.and_then(|i| list.source.id_at(i));
 }
