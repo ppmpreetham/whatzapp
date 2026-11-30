@@ -1,3 +1,4 @@
+mod attach;
 mod composer;
 mod emoji;
 mod feed;
