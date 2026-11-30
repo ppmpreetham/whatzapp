@@ -25,6 +25,9 @@ pub fn open() -> (Receiver<Vec<i16>>, Sender<Vec<i16>>) {
 fn run(out: &Sender<Vec<i16>>, heard: &Receiver<Vec<i16>>) {
     let ((raw_tx, raw), (play_tx, play)) = (mpsc::channel(), mpsc::channel());
     let (input, output) = (device::mic(raw_tx), device::speaker(play));
+    if input.is_none() || output.is_none() {
+        log::warn!("call audio: microphone {}, speaker {}", input.is_some(), output.is_some());
+    }
     let mut down = input.as_ref().map(|(_, rate)| Resampler::new(*rate, RATE));
     let mut up = output.as_ref().map(|(_, rate)| Resampler::new(RATE, *rate));
     let mut apm = processing();
@@ -46,7 +49,7 @@ fn run(out: &Sender<Vec<i16>>, heard: &Receiver<Vec<i16>>) {
             }
         }
         while let Ok(voice) = heard.try_recv() {
-            for chunk in voice.chunks_exact(CHUNK) {
+            for chunk in voice.as_chunks::<CHUNK>().0 {
                 apm.process_render_i16(chunk, &mut scratch).ok();
             }
             if let Some(up) = up.as_mut() {

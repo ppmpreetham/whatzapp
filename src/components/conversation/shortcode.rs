@@ -40,10 +40,12 @@ pub struct Shortcode {
 }
 
 impl Shortcode {
+    #[must_use]
     pub fn create() -> Self {
         Self { count: use_signal(0), at: use_signal(0) }
     }
 
+    #[must_use]
     pub fn step(self, back: bool) -> bool {
         let n = self.count.get();
         if n > 0 {

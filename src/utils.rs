@@ -18,6 +18,11 @@ pub fn style(props: &[(&str, &str)]) -> String {
         .join(";")
 }
 
+#[must_use]
+pub fn is_group(jid: &str) -> bool {
+    jid.ends_with("@g.us")
+}
+
 /// initial or ?
 #[must_use]
 pub fn initial(name: &str) -> String {

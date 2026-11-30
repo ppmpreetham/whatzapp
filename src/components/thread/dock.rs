@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use blenderui::motion::use_motion_value;
 use blenderui::prelude::*;
 use blenderui::vars;
@@ -77,7 +79,7 @@ pub fn Dock(open: Signal<Option<Anchor>>) {
     let group = use_signal(None::<Group>);
     let query = use_signal(String::new());
     let size = |i: usize| if near.get() == Some(i) { 1.833 } else if shrunk.get() { 0.833 } else { 1.0 };
-    let shift = |i: usize| near.get().map_or(0.0, |h| if i < h { -(4.333 + 8.667 * i as f32) } else if i == h { -20.0 + 8.0 * (LAST - i) as f32 } else { 4.333 + 8.667 * (LAST - i) as f32 });
+    let shift = |i: usize| near.get().map_or(0.0, |h| match i.cmp(&h) { Ordering::Less => -(4.333 + 8.667 * i as f32), Ordering::Equal => -20.0 + 8.0 * (LAST - i) as f32, Ordering::Greater => 4.333 + 8.667 * (LAST - i) as f32 });
 
     rsx! {
         <div class="absolute inset-0 z-10" onClick={move |_, _, _| open.set(None)}>
@@ -108,7 +110,7 @@ pub fn Dock(open: Signal<Option<Anchor>>) {
                     </div>
                     </div>
                     {match near.get() {
-                        Some(i) => rsx! { <div class="absolute px-3 py-1.5 rounded-[15px] text-xs font-medium text-white bg-[#1b1f23]" style={format!("top:-50px;left:{}px", EDGE + PITCH * i as f32 + 18.0 + shift(i) - (EMOJI[i].1.len() as f32 * GLYPH + TAG) / 2.0)}>{EMOJI[i].1}</div> },
+                        Some(i) => rsx! { <div class="absolute px-3 py-1.5 rounded-[15px] text-xs font-medium text-white bg-[#1b1f23]" style={format!("top:-50px;left:{}px", EDGE + PITCH * i as f32 + 18.0 + shift(i) - f32::midpoint(EMOJI[i].1.len() as f32 * GLYPH, TAG))}>{EMOJI[i].1}</div> },
                         None => rsx! { <div /> },
                     }}
                 </motion.div>

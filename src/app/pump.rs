@@ -37,19 +37,18 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Unread(chat) => unread(hub, cx, &chat),
         Event::Me(path) => hub.me.set(path),
         Event::Votes { chat, id, votes } => inbox.update(|c| ballots(c, cx, &chat, &id, votes)),
-        Event::Vote { .. } => {}
         Event::Picked(path) => hub.upload.update(|files| files.push(Attachment::open(path))),
         Event::Pack { id, ok } => crate::icons::finish(hub, cx, &id, ok),
         Event::Tally { chat, id, counts } => inbox.update(|c| tally(c, cx, &chat, &id, counts)),
-        Event::Reaction { .. } => {}
+        Event::Vote { .. } | Event::Reaction { .. } => {}
         Event::Image { chat, id, path } => inbox.update(|c| arrive(c, cx, &chat, &id, path)),
         Event::Avatar { chat, path } => inbox.update(|c| avatar(c, cx, &chat, path)),
         Event::Name { chat, name, .. } => inbox.update(|c| rename(c, cx, &chat, &name)),
         Event::Older { chat, rows, loaded } => inbox.update(|c| older(c, cx, &chat, &rows, loaded)),
         Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
         Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
-        Event::Picture(side, picture) => {
-            let image = picture.and_then(|p| Image::from_rgba(p.width, p.height, &p.rgba)).map(Arc::new);
+        Event::Picture(side) => {
+            let image = side.take().and_then(|p| Image::from_rgba(p.width, p.height, &p.rgba)).map(Arc::new);
             match side {
                 Side::Peer => hub.remote.set(image),
                 Side::Own => hub.local.set(image),

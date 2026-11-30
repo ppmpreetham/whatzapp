@@ -57,11 +57,11 @@ pub async fn sync(event: &Wa, client: &Client) {
                         let event = match content(message) {
                             Some((kind, text, media)) => {
                                 let mine = key.and_then(|k| k.from_me).unwrap_or(false);
-                                let sender = key.and_then(|k| k.participant.as_deref()).filter(|_| !mine && chat.id.ends_with("@g.us")).map(bare).unwrap_or_default();
+                                let sender = key.and_then(|k| k.participant.as_deref()).filter(|_| !mine && utils::is_group(&chat.id)).map(bare).unwrap_or_default();
                                 let by = if sender.is_empty() { String::new() } else { info.push_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| utils::user(&sender).into()) };
                                 let creator: String = if mine { own.as_str() } else if sender.is_empty() { chat.id.as_str() } else { sender.as_str() }.into();
                                 let row = Row { mine, kind, by, from: sender, text, id: key.and_then(|k| k.id.clone()).unwrap_or_default(), ts, pin: false, media, link: preview(message), poll: poll(message).map(|(_, p)| Poll { creator, ..p }), quote: quote(message), state: delivered(mine, info.status.map(|s| s as i32)), ..Row::default() };
-                                let who = if mine || !name.is_empty() || chat.id.ends_with("@g.us") { name } else { info.push_name.as_deref().unwrap_or_default() };
+                                let who = if mine || !name.is_empty() || utils::is_group(&chat.id) { name } else { info.push_name.as_deref().unwrap_or_default() };
                                 Event::Message { chat: chat.id.clone(), name: who.into(), row }
                             }
                             None => pin(message, &chat.id).or_else(|| reaction(message, &chat.id, &who(key))).or_else(|| {

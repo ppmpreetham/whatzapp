@@ -17,6 +17,7 @@ pub fn run(mine: bool, by: &str) -> u16 {
     }
 }
 
+#[must_use]
 pub fn tint(name: &str) -> Rgba {
     let hue = (hash(name) % 360) as f32 / 60.0;
     let channel = |n: f32| {

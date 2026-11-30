@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
-use super::call::{Act, Call, Picture, Side};
+use super::call::{Act, Call, Side};
 use super::model::{Row, State};
 use super::quote::Quote;
 
@@ -33,7 +33,7 @@ pub enum Event {
     Votes { chat: String, id: String, votes: Vec<Vec<String>> },
     Font { file: String, ok: bool },
     Call(Option<Call>),
-    Picture(Side, Option<Picture>),
+    Picture(Side),
 }
 
 pub enum Outgoing {

@@ -14,6 +14,7 @@ fn render(ts: u32, offset: i64, buf: &mut [u8; 5]) -> &str {
 
 const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
+#[must_use]
 pub fn label(ts: u64, now: u64) -> String {
     let zone = offset();
     let (day, today) = ((ts as i64 + zone).div_euclid(86_400), (now as i64 + zone).div_euclid(86_400));

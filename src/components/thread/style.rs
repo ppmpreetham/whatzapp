@@ -52,6 +52,7 @@ const FADE_MS: f32 = 300.0;
 const FIGURE: char = '\u{2007}';
 const FIGURES: [usize; 2] = [5, 8];
 
+#[must_use]
 pub fn plain(text: &str) -> &str {
     text.trim_end_matches(FIGURE).trim_end()
 }

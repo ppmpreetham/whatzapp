@@ -45,7 +45,7 @@ pub fn gif(bytes: &[u8]) -> Option<Vec<u8>> {
     encoder.set_repeat(Repeat::Infinite).ok()?;
     for i in 0..count {
         let raster = prepared.render_frame(animation.in_point + i as f32 * animation.duration_frames() / count as f32, config).ok()?;
-        let straight: Vec<u8> = raster.pixels.chunks_exact(4).flat_map(straight).collect();
+        let straight: Vec<u8> = raster.pixels.as_chunks::<4>().0.iter().flat_map(|pixel| straight(pixel)).collect();
         encoder.encode_frame(Frame::from_parts(RgbaImage::from_raw(raster.width, raster.height, straight)?, 0, 0, delay)).ok()?;
     }
     drop(encoder);

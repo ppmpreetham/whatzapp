@@ -140,7 +140,7 @@ async fn hangup(client: &Client) {
             handle.terminate().await;
         }
         Some(Line::Ringing(call)) => {
-            client.voip().reject(&call).await.ok();
+            client.voip().reject(&call).await.inspect_err(|e| log::warn!("reject failed: {e}")).ok();
             clear();
         }
         None => {}
@@ -149,7 +149,7 @@ async fn hangup(client: &Client) {
 
 async fn mute() {
     let Some(Line::Live(handle)) = line().clone() else { return };
-    handle.set_muted(!handle.is_muted()).await.ok();
+    handle.set_muted(!handle.is_muted()).await.inspect_err(|e| log::warn!("mute failed: {e}")).ok();
     REFRESH.notify_one();
 }
 
@@ -190,7 +190,7 @@ fn hold(handle: CallHandle, peer: String) {
             }
             if let Some(start) = since {
                 if states(&handle).1 != VideoState::Enabled {
-                    emit(Event::Picture(Side::Peer, None));
+                    Side::Peer.post(None);
                 }
                 show(Call { muted: handle.is_muted(), video: video_of(&handle), ..Call::new(&peer, Phase::Active(start.elapsed().as_secs())) });
             }

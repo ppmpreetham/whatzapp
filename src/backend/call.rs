@@ -1,8 +1,12 @@
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use strum::{FromRepr, IntoStaticStr};
 
+use super::event::{emit, Event};
+
 static FILTER: AtomicU8 = AtomicU8::new(0);
+static FRAMES: [Mutex<Option<Picture>>; 2] = [Mutex::new(None), Mutex::new(None)];
 
 #[derive(Clone, Copy, PartialEq, Eq, FromRepr, IntoStaticStr)]
 #[repr(u8)]
@@ -61,9 +65,26 @@ pub struct Picture {
     pub rgba: Vec<u8>,
 }
 
+#[derive(Clone, Copy)]
 pub enum Side {
     Peer,
     Own,
+}
+
+impl Side {
+    fn slot(self) -> MutexGuard<'static, Option<Picture>> {
+        FRAMES[self as usize].lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn post(self, picture: Option<Picture>) {
+        if std::mem::replace(&mut *self.slot(), picture).is_none() {
+            emit(Event::Picture(self));
+        }
+    }
+
+    pub fn take(self) -> Option<Picture> {
+        self.slot().take()
+    }
 }
 
 #[derive(Clone)]

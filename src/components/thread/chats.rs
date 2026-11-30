@@ -41,6 +41,7 @@ pub struct Chats {
 }
 
 impl Chat {
+    #[must_use]
     pub fn card(&self) -> Card<'_> {
         Card { name: &self.name, last: &self.last, by: &self.by, avatar: &self.avatar, pinned: self.pinned, muted: self.muted, unread: self.unread, ts: self.ts }
     }

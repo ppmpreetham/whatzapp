@@ -33,10 +33,12 @@ pub struct Find {
 }
 
 impl Find {
+    #[must_use]
     pub fn create() -> Self {
         Self { open: use_signal(false), needle: use_signal(String::new()), hits: use_signal(Vec::new()), at: use_signal(0) }
     }
 
+    #[must_use]
     pub fn text(self) -> String {
         self.needle.get()
     }

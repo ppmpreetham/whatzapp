@@ -1,4 +1,5 @@
 use crate::components::thread::{Chat, Chats};
+use crate::utils;
 
 #[derive(Clone, Copy, PartialEq, Eq, strum::Display)]
 pub enum Tab {
@@ -9,12 +10,13 @@ pub enum Tab {
 }
 
 impl Tab {
+    #[must_use]
     pub fn matches(self, chat: &Chat) -> bool {
         chat.archived == (self == Self::Archived)
             && match self {
                 Self::All | Self::Archived => true,
                 Self::Unread => chat.unread > 0,
-                Self::Groups => chat.jid.ends_with("@g.us"),
+                Self::Groups => utils::is_group(&chat.jid),
             }
     }
 }

@@ -5,7 +5,7 @@ use super::ROUND;
 use crate::backend::call::{Act, Call};
 use crate::backend::event;
 use crate::components::thread::Chats;
-use crate::utils::{cx, initial};
+use crate::utils::{cx, initial, is_group};
 
 const CALLS: [(&str, &str, &str, bool); 2] = [("audio", "public/icons/phone.svg", "Audio call", false), ("video", "public/icons/video.svg", "Video call", true)];
 
@@ -27,7 +27,7 @@ pub fn Header(name: SharedString, avatar: SharedString, find: Find, inbox: Signa
                     <div class="group relative flex">
                         <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} key={key} onClick={move |_, _, _| {
                             let jid = inbox.with(|c| c.list.get(chat).map(|c| c.jid.clone()));
-                            if let Some(jid) = jid.filter(|j| !j.ends_with("@g.us") && call.with(Option::is_none)) {
+                            if let Some(jid) = jid.filter(|j| !is_group(j) && call.with(Option::is_none)) {
                                 event::call(Act::Dial { peer: jid, video });
                             }
                         }}>

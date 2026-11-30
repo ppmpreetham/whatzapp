@@ -18,7 +18,7 @@ pub fn apply(filter: Filter, picture: &mut Picture) {
 }
 
 fn tint(picture: &mut Picture, map: impl Fn([u32; 3]) -> [u32; 3]) {
-    for pixel in picture.rgba.chunks_exact_mut(4) {
+    for pixel in picture.rgba.as_chunks_mut::<4>().0 {
         let out = map([pixel[0].into(), pixel[1].into(), pixel[2].into()]);
         pixel[..3].copy_from_slice(&out.map(|v| v.min(255) as u8));
     }
