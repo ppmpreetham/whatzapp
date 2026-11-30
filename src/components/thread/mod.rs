@@ -18,5 +18,5 @@ pub use dock::{anchor, choose, hover, hovered, Anchor, Dock};
 pub use image::{download, zoom};
 pub use menu::{Menu, Spot};
 pub use rows::Thread;
-pub use style::{copy, reveal, select, LINK};
+pub use style::{copy, plain, reveal, select, LINK};
 pub use visit::visit;

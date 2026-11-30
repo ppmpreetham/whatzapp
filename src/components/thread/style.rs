@@ -32,7 +32,6 @@ const TAIL: f32 = 6.0;
 const WIDEST: f32 = 0.78;
 const TICKS: f32 = 24.0;
 const SMALL: f32 = 11.0;
-const STAMP_GAP: f32 = 6.0;
 const CHIP: f32 = 22.0;
 const CHIP_GAP: f32 = 4.0;
 const EDGE: f32 = 6.0;
@@ -43,6 +42,17 @@ const INITIAL: f32 = 13.0;
 const COMPOSER: f32 = 64.0;
 const POP_MS: f32 = 200.0;
 const FADE_MS: f32 = 300.0;
+
+const FIGURE: char = '\u{2007}';
+const FIGURES: [usize; 2] = [5, 8];
+
+pub fn plain(text: &str) -> &str {
+    text.trim_end_matches(FIGURE).trim_end()
+}
+
+pub(super) fn spaced(text: &str, mine: bool) -> String {
+    format!("{text} {}", FIGURE.to_string().repeat(FIGURES[usize::from(mine)]))
+}
 
 pub(super) const MINE: u16 = 1;
 pub const LINK: u32 = 4;
@@ -232,7 +242,7 @@ impl ItemPainter for Style {
         }
         let picture = self.pictures.get(&rec.id);
         let above = self.above(rec);
-        let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end(), FONT)));
+        let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end_matches([' ', '\n']), FONT)));
         let state = State::from_repr(d[STATE_AT]).unwrap_or_default();
         let ticked = mine && state > State::Pending;
         let mut digits = [0u8; 5];
@@ -241,8 +251,7 @@ impl ItemPainter for Style {
             ts => hhmm(ts, &mut digits),
         };
         let stamp_w = if stamp.is_empty() { 0.0 } else { sink.text_width(stamp, SMALL) };
-        let room = if stamp.is_empty() { 0.0 } else { stamp_w + STAMP_GAP } + if ticked { TICKS } else { 0.0 };
-        let (w, h) = ((widest + 2.0 * PAD_X + room).max(picture.map_or(0.0, |p| p.w + 2.0 * INSET)).max(self.card(rec).map_or(0.0, |_| CARD + 2.0 * INSET)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above);
+        let (w, h) = ((widest + 2.0 * PAD_X).max(picture.map_or(0.0, |p| p.w + 2.0 * INSET)).max(self.card(rec).map_or(0.0, |_| CARD + 2.0 * INSET)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above);
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE + self.indent(rec) };
         let y = r.y + gap(rec) * 0.5;
 
@@ -285,7 +294,7 @@ impl ItemPainter for Style {
         let marked = self.marks.get(&rec.id).map_or(&[][..], Vec::as_slice);
         let inks = format::Inks { text: ink, link: self.read, shade: self.muted };
         for i in 0..lines.count() {
-            hot.extend(format::draw(sink, marked, rec.text, lines.line(rec.text, i), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, &inks));
+            hot.extend(format::draw(sink, marked, rec.text, lines.line(rec.text, i).trim_end_matches(FIGURE), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, &inks));
         }
         if !hot.is_empty() {
             self.links.borrow_mut().insert(rec.id, hot);
@@ -345,5 +354,16 @@ pub fn reveal(list: &mut List<VecSource, Style>, i: usize) {
 #[must_use]
 pub fn copy(state: &ListState<VecSource, Style>) -> Option<String> {
     let i = state.source.index_of(state.style.selected()?)?;
-    state.source.get(i).map(|m| m.text.clone())
+    state.source.get(i).map(|m| plain(&m.text).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{plain, spaced};
+
+    #[test]
+    fn the_reserved_room_never_shows_in_the_text() {
+        assert_eq!(plain(&spaced("hi there", true)), "hi there");
+        assert!(spaced("hi", true).len() > spaced("hi", false).len());
+    }
 }

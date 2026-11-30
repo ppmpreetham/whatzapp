@@ -4,7 +4,7 @@ use blenderui::vars;
 use blenderui::vlist::variable_list;
 
 use crate::backend::event;
-use crate::components::thread::{anchor, copy, download, hover, hovered, select, visit, zoom, LINK, Anchor, Chats, Dock, Menu, Spot};
+use crate::components::thread::{anchor, copy, download, hover, hovered, plain, select, visit, zoom, LINK, Anchor, Chats, Dock, Menu, Spot};
 
 #[component]
 pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
@@ -23,7 +23,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>) {
                  let (Some(thread), Some(at)) = (thread, w.bounds_of("feed")) else { return };
                  let state = thread.read(cx);
                  let Some(i) = hovered(state) else { return };
-                 let text = state.source.get(i).map(|m| m.text.clone()).unwrap_or_default();
+                 let text = state.source.get(i).map(|m| plain(&m.text).into()).unwrap_or_default();
                  let anchor = inbox.with(|c| c.list.get(chat).map(|c| anchor(i, state, &c.jid))).flatten();
                  menu.set(Some(Spot { x: e.position.x.0 - at.origin.x, y: e.position.y.0 - at.origin.y, text, anchor }));
                  w.repaint();

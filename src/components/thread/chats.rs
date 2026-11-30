@@ -5,6 +5,7 @@ use blenderui::vlist::{ItemSource, VecSource};
 
 use super::image::arrived;
 use super::mention;
+use super::style::plain;
 use super::rows::{append, mark, new_thread, prepend, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::event;
@@ -89,7 +90,7 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
         append(state, row);
         cx.notify();
         let last = state.source.len() - 1;
-        (state.source.id_at(last), state.source.get(last).map(|m| SharedString::from(m.text.to_string())))
+        (state.source.id_at(last), state.source.get(last).map(|m| SharedString::from(plain(&m.text).to_string())))
     });
     if let (true, Some(text)) = (fresh, text) {
         chat.last = text;
