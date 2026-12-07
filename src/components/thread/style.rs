@@ -10,6 +10,7 @@ use blenderui::vlist::{
 
 use super::clock::hhmm;
 use super::dock::BUTTON;
+use super::audio::{self, Audio};
 use super::document::{self, Document};
 use super::reply::{self, Reply};
 use super::embed::{Embed, CARD};
@@ -127,6 +128,7 @@ pub struct Style {
     pub(super) embeds: HashMap<u64, Embed>,
     pub(super) polls: HashMap<u64, Poll>,
     pub(super) documents: HashMap<u64, Document>,
+    pub(super) audios: HashMap<u64, Audio>,
     pub(super) replies: HashMap<u64, Reply>,
     pub(super) reactions: HashMap<u64, Vec<(String, u32)>>,
     pub(super) keys: HashMap<u64, String>,
@@ -156,6 +158,7 @@ impl Style {
             embeds: HashMap::new(),
             polls: HashMap::new(),
             documents: HashMap::new(),
+            audios: HashMap::new(),
             replies: HashMap::new(),
             reactions: HashMap::new(),
             keys: HashMap::new(),
@@ -205,7 +208,7 @@ impl Style {
     }
 
     fn solid(&self, rec: &Record<'_>) -> Option<f32> {
-        let kinds = [self.pictures.get(&rec.id).map(|p| p.w + 2.0 * INSET), self.card(rec).map(|_| CARD + 2.0 * INSET), self.polls.get(&rec.id).map(|_| BUBBLE), self.documents.get(&rec.id).map(|_| BUBBLE), self.replies.get(&rec.id).map(|_| reply::MIN)];
+        let kinds = [self.pictures.get(&rec.id).map(|p| p.w + 2.0 * INSET), self.card(rec).map(|_| CARD + 2.0 * INSET), self.polls.get(&rec.id).map(|_| BUBBLE), self.documents.get(&rec.id).map(|_| BUBBLE), self.audios.get(&rec.id).map(|_| BUBBLE), self.replies.get(&rec.id).map(|_| reply::MIN)];
         kinds.into_iter().flatten().next()
     }
 
@@ -218,6 +221,9 @@ impl Style {
     }
 
     fn base(&self, rec: &Record<'_>) -> f32 {
+        if self.audios.contains_key(&rec.id) {
+            return audio::STAMP;
+        }
         match (self.documents.contains_key(&rec.id) && rec.text.is_empty(), self.polls.contains_key(&rec.id)) {
             (true, _) => document::STAMP,
             (_, true) => PAD_Y + LINE / 2.0 + poll::FOOT,
@@ -258,10 +264,11 @@ impl Style {
             + match self.pictures.get(&rec.id) {
             Some(p) if rec.text.is_empty() => p.h + 2.0 * INSET - 2.0 * PAD_Y - LINE,
             Some(p) => p.h + INSET - PAD_Y + UNDER,
-            None => match self.documents.get(&rec.id) {
-                Some(_) if rec.text.is_empty() => document::HEIGHT - LINE - 2.0 * PAD_Y,
-                Some(_) => document::END - PAD_Y,
-                None => match self.card(rec) {
+            None => match (self.documents.get(&rec.id), self.audios.get(&rec.id)) {
+                (Some(_), _) if rec.text.is_empty() => document::HEIGHT - LINE - 2.0 * PAD_Y,
+                (Some(_), _) => document::END - PAD_Y,
+                (_, Some(_)) => audio::HEIGHT - LINE - 2.0 * PAD_Y,
+                _ => match self.card(rec) {
                     Some(e) => e.height() + INSET - PAD_Y + UNDER,
                     None if self.shift(rec) > 0.0 => INSET - PAD_Y,
                     None => 0.0,
@@ -379,6 +386,10 @@ impl ItemPainter for Style {
             let at = document::area(Rect::new(bx, by + shift * scale, bw, bh), scale);
             document::draw(sink, at, doc, scale, ink, quiet, rec.text.is_empty().then_some((if ticked { TICKS } else { 0.0 } + stamp_w) * scale));
             hot.push((at, document::PART));
+        } else if let Some(clip) = self.audios.get(&rec.id) {
+            let at = audio::area(Rect::new(bx, by + shift * scale, bw, bh), scale);
+            audio::draw(sink, at, clip, scale, ink, quiet, self.accent);
+            hot.push((at, audio::PART));
         }
         let marked = self.marks.get(&rec.id).map_or(&[][..], Vec::as_slice);
         let needle = needle::get();

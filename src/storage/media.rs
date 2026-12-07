@@ -37,7 +37,7 @@ pub fn save(hash: &str, bytes: &[u8]) -> Option<String> {
     Some(path.to_string_lossy().into_owned())
 }
 
-fn stored(hash: &str) -> Option<Vec<u8>> {
+pub fn stored(hash: &str) -> Option<Vec<u8>> {
     chats().ok()?.query_row("SELECT bytes FROM thumbs WHERE hash = ?1", [hash], |r| r.get(0)).ok()
 }
 

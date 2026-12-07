@@ -55,6 +55,10 @@ pub fn arrived(list: &mut List<VecSource, Style>, record: u64, path: String) {
         doc.arrived(path);
         return;
     }
+    if let Some(clip) = list.style.audios.get_mut(&record) {
+        clip.arrived(path);
+        return;
+    }
     if let Some(p) = list.style.pictures.get_mut(&record) {
         p.loading = false;
         p.done = now_ms();

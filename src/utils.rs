@@ -90,6 +90,12 @@ pub fn extension(name: &str) -> String {
 }
 
 #[must_use]
+pub fn audio_name(mime: &str) -> String {
+    let base = mime.split(';').next().unwrap_or_default();
+    format!("audio.{}", mime_guess::get_mime_extensions_str(base).and_then(|e| e.first()).copied().unwrap_or("bin"))
+}
+
+#[must_use]
 pub fn visual(mime: &str) -> bool {
     mime.starts_with("image/") || mime.starts_with("video/")
 }

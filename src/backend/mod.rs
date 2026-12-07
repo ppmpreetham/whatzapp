@@ -8,6 +8,7 @@ pub mod attachment;
 pub mod call;
 pub mod dialog;
 mod journal;
+mod wave;
 pub mod kind;
 pub mod media;
 pub mod model;

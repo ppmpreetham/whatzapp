@@ -6,7 +6,7 @@ use blenderui::vlist::variable_list;
 use crate::backend::event;
 use crate::backend::poll::Poll;
 use crate::backend::quote::Quote;
-use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, attachment, jump, select, target, visit, voters, zoom, FILE, LINK, OPTION, REPLY, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot};
+use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, attachment, jump, listen, select, target, visit, voters, zoom, FILE, LINK, OPTION, PLAY, REPLY, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot};
 
 #[component]
 pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, reply: Signal<Option<Quote>>) {
@@ -22,6 +22,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
 
     rsx! {
         <div id="feed" class={if pointing.get() { "relative flex-1 min-h-0 cursor-pointer" } else { "relative flex-1 min-h-0" }}
+             onClick={move |_, w, _| if menu.with(Option::is_some) { menu.set(None); w.repaint(); }}
              onDoubleClick={move |_, w, cx| {
                  let Some(thread) = thread else { return };
                  let state = thread.read(cx);
@@ -53,6 +54,9 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
                             3 => zoom(i, list, view),
                             VOTES => voters(i, list, ballot),
                             FILE => attachment(i, list, jid),
+                            PLAY => if let Some(secs) = listen(i, list, jid) {
+                                beat.animate(beat.get() + 1.0, vars! { duration: secs, ease: "none" });
+                            },
                             REPLY => jump(i, list),
                             n if n >= OPTION => answer(i, (n - OPTION) as usize, list, jid),
                             n if n >= LINK => visit(i, n - LINK, list),

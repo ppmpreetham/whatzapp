@@ -5,6 +5,7 @@ pub fn pick(kind: Kind) {
     std::thread::spawn(move || {
         let dialog = match kind {
             Kind::Image => rfd::FileDialog::new().add_filter("Photos", &["jpg", "jpeg", "png", "gif", "webp"]),
+            Kind::Audio => rfd::FileDialog::new().add_filter("Audio", &["ogg", "opus", "mp3", "m4a", "aac", "wav", "flac"]),
             Kind::Video => rfd::FileDialog::new().add_filter("Videos", &["mp4", "mov", "mkv", "webm", "avi", "3gp"]),
             _ => rfd::FileDialog::new(),
         };
