@@ -21,7 +21,8 @@ pub async fn members(client: &Client, chat: String) {
         return;
     };
     let me = client.pn().map(|me| me.to_non_ad().to_string());
-    let jids: Vec<String> = meta.participants.iter().map(|p| p.phone_number.as_ref().unwrap_or(&p.jid).to_non_ad().to_string()).collect();
-    let admin = meta.participants.iter().zip(&jids).any(|(p, id)| Some(id) == me.as_ref() && p.is_admin());
-    emit(Event::Members { chat, everyone: admin || jids.len() <= OPEN, jids });
+    let members: Vec<(String, bool)> = meta.participants.iter().map(|p| (p.phone_number.as_ref().unwrap_or(&p.jid).to_non_ad().to_string(), p.is_admin())).collect();
+    let admin = members.iter().any(|(id, admin)| *admin && Some(id) == me.as_ref());
+    let everyone = admin || members.len() <= OPEN;
+    emit(Event::Members { chat, everyone, jids: members.into_iter().map(|(id, _)| id).filter(|id| Some(id) != me.as_ref()).collect() });
 }

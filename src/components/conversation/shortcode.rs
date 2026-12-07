@@ -4,7 +4,7 @@ use std::ops::Range;
 use blenderui::prelude::*;
 
 use super::picker::supported;
-use crate::components::thread::{tint, Chats};
+use crate::components::thread::{swatch, Chats};
 use crate::utils;
 
 const REACH: usize = 32;
@@ -64,7 +64,7 @@ fn people(word: &str, who: &People) -> Vec<Entry> {
     let mut found: Vec<_> = who.iter().filter(|(_, name)| name.to_lowercase().contains(&word)).collect();
     found.sort_by_key(|(_, name)| (!name.to_lowercase().starts_with(&word), name.len()));
     found.truncate(MOST);
-    found.into_iter().map(|(jid, name)| Entry { glyph: None, name: name.clone(), hint: format!("@{}", utils::user(jid)), insert: format!("@{name}  ") }).collect()
+    found.into_iter().map(|(jid, name)| Entry { glyph: None, name: name.clone(), hint: if name == utils::user(jid) { String::new() } else { format!("@{}", utils::user(jid)) }, insert: format!("@{name}  ") }).collect()
 }
 
 fn suggest(text: &str, who: &People) -> Option<(usize, Vec<Entry>)> {
@@ -194,7 +194,7 @@ pub fn Shortcodes(draft: Signal<String>, list: Shortcode, inbox: Signal<Chats>, 
                     }}>
                         {match entry.glyph {
                             Some(glyph) => rsx! { <span class="size-6 flex items-center justify-center text-xl">{glyph}</span> },
-                            None => rsx! { <span class="size-6 rounded-full flex items-center justify-center text-xs text-white" style={css(&entry.name)}>{utils::initial(&entry.name)}</span> },
+                            None => rsx! { <span class="size-6 rounded-full flex items-center justify-center text-xs text-white" style={swatch(&entry.name)}>{utils::initial(&entry.name)}</span> },
                         }}
                         <span class="truncate">{entry.name.clone()}</span>
                         <span class="text-xs text-[color:var(--wz-muted)]">{entry.hint.clone()}</span>
@@ -203,9 +203,4 @@ pub fn Shortcodes(draft: Signal<String>, list: Shortcode, inbox: Signal<Chats>, 
             </div>
         </div>
     }
-}
-
-fn css(name: &str) -> String {
-    let c = tint(name);
-    format!("background-color:rgb({},{},{})", (c.r * 255.0) as u8, (c.g * 255.0) as u8, (c.b * 255.0) as u8)
 }
