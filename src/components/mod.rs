@@ -3,6 +3,7 @@ pub mod call;
 pub mod conversation;
 pub mod face;
 pub mod settings;
+pub mod sight;
 pub mod sidebar;
 pub mod thread;
 pub mod upload;

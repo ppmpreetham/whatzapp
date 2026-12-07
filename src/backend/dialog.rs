@@ -1,8 +1,14 @@
 use super::event::{emit, Event};
+use super::kind::Kind;
 
-pub fn pick() {
-    std::thread::spawn(|| {
-        if let Some(file) = rfd::FileDialog::new().pick_file() {
+pub fn pick(kind: Kind) {
+    std::thread::spawn(move || {
+        let dialog = match kind {
+            Kind::Image => rfd::FileDialog::new().add_filter("Photos", &["jpg", "jpeg", "png", "gif", "webp"]),
+            Kind::Video => rfd::FileDialog::new().add_filter("Videos", &["mp4", "mov", "mkv", "webm", "avi", "3gp"]),
+            _ => rfd::FileDialog::new(),
+        };
+        if let Some(file) = dialog.pick_file() {
             emit(Event::Picked(file.to_string_lossy().into_owned()));
         }
     });

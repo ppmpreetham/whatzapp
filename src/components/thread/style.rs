@@ -326,8 +326,8 @@ impl ItemPainter for Style {
         let (bw, bh) = (w * scale, h * scale);
         let (bx, by) = (x + (w - bw) * 0.5, y + rise + (h - bh) * 0.5);
         let alpha = if state == State::Pending { 0.4 } else { 1.0 };
-        let (fill, ink) = if mine { (self.mine, self.mine_ink) } else { (self.theirs, self.ink) };
-        let (fill, ink) = (fill.opacity(alpha), ink.opacity(alpha));
+        let (base, ink) = if mine { (self.mine, self.mine_ink) } else { (self.theirs, self.ink) };
+        let (fill, ink) = (base.opacity(alpha), ink.opacity(alpha));
         let quiet = ink.opacity(QUIET);
 
         if !loose {
@@ -356,7 +356,7 @@ impl ItemPainter for Style {
             }
             if !loose {
                 sink.round(at, 8.0, fill.opacity(Self::veil(p)));
-                sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
+                sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, base, INSET * scale);
             }
             if !p.full && !loose {
                 self.pull(sink, at, p.loading);
@@ -366,7 +366,7 @@ impl ItemPainter for Style {
             let at = Rect::new(bx + INSET * scale, by + (INSET + shift) * scale, bw - 2.0 * INSET * scale, e.height() * scale);
             e.draw(sink, at, scale, ink, quiet);
             hot.push((at, LINK));
-            sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, fill, INSET * scale);
+            sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, base, INSET * scale);
         } else if let Some(doc) = self.documents.get(&rec.id) {
             let at = document::area(Rect::new(bx, by + shift * scale, bw, bh), scale);
             document::draw(sink, at, doc, scale, ink, quiet, rec.text.is_empty().then_some((if ticked { TICKS } else { 0.0 } + stamp_w) * scale));

@@ -1,10 +1,12 @@
 use blenderui::prelude::*;
 
 use super::conversation::{Emoji, Pick};
+use super::sight::Sight;
 use super::thread::label;
 use crate::backend::attachment::Attachment;
 use crate::backend::event::{self, since_epoch};
 use crate::backend::dialog;
+use crate::backend::kind::Kind;
 use crate::hub::Hub;
 use crate::{icons, theme, utils};
 
@@ -27,7 +29,7 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
     let kind = if ext.is_empty() { "File".to_string() } else { format!("{ext} file") };
     let kind = if mime == "application/octet-stream" { kind } else { format!("{kind} \u{00B7} {mime}") };
     let details = format!("{} \u{00B7} Modified {}", utils::size(file.size), label(file.modified, since_epoch().as_secs()));
-    let tiles: Vec<(usize, String)> = files.iter().enumerate().map(|(i, f)| (i, icons::path(&f.name))).collect();
+    let tiles: Vec<(usize, String, String, String)> = files.iter().enumerate().map(|(i, f)| (i, f.path.clone(), utils::mime(&f.name), icons::path(&f.name))).collect();
 
     rsx! {
         <div class="absolute inset-0 z-30 flex flex-col bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style={theme::vars()}>
@@ -37,12 +39,18 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
                 <div class="size-9" />
             </div>
             <div class="flex-1 min-h-0 flex items-center justify-center">
-                <div class="select-none w-[360px] max-w-full px-6 py-10 flex flex-col items-center gap-1 rounded-2xl bg-[color:var(--wz-surface)]">
-                    <img src={icons::path(&file.name)} width="80" height="80" />
-                    <span class="mt-4 max-w-full truncate text-base">{file.name.clone()}</span>
-                    <span class="text-sm text-[color:var(--wz-muted)]">{kind}</span>
-                    <span class="text-sm text-[color:var(--wz-muted)]">{details}</span>
-                </div>
+                {if utils::visual(&mime) {
+                    rsx! { <Sight path={SharedString::from(file.path.clone())} mime={SharedString::from(mime.clone())} icon={SharedString::default()} class={SharedString::from("size-full p-6 object-contain")} still={false} /> }
+                } else {
+                    rsx! {
+                    <div class="select-none w-[360px] max-w-full px-6 py-10 flex flex-col items-center gap-1 rounded-2xl bg-[color:var(--wz-surface)]">
+                        <img src={icons::path(&file.name)} width="80" height="80" />
+                        <span class="mt-4 max-w-full truncate text-base">{file.name.clone()}</span>
+                        <span class="text-sm text-[color:var(--wz-muted)]">{kind}</span>
+                        <span class="text-sm text-[color:var(--wz-muted)]">{details}</span>
+                    </div>
+                    }
+                }}
             </div>
             <div class="shrink-0 flex justify-center px-4 pb-4">
                 <label class="relative w-[560px] max-w-full flex items-center gap-2 min-h-10 pl-3.5 pr-1 rounded-lg bg-[color:var(--wz-surface)] focus-within:bg-[color:var(--wz-chip)]">
@@ -62,11 +70,11 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
             <div class="shrink-0 flex items-center justify-between h-20 px-6 border-t" style="border-color:var(--wz-border)">
                 <div class="size-12" />
                 <div class="flex items-center gap-2">
-                    {for (i, icon) in tiles {
+                    {for (i, path, mime, icon) in tiles {
                         <div class="group relative size-14">
                             <div class={if i == now { "size-14 rounded-lg flex items-center justify-center cursor-pointer border-2 border-[color:var(--wz-accent)]" } else { "size-14 rounded-lg flex items-center justify-center cursor-pointer border-2 border-transparent hover:bg-[color:var(--wz-chip)]" }}
                                  onClick={move |_, w, _| { at.set(i); w.repaint(); }}>
-                                <img src={icon} width="28" height="28" />
+                                <Sight path={SharedString::from(path)} mime={SharedString::from(mime)} icon={SharedString::from(icon)} class={SharedString::from("size-full object-cover")} still={true} />
                             </div>
                             <div class="absolute size-5 rounded-full flex items-center justify-center text-xs cursor-pointer border opacity-0 group-hover:opacity-100 bg-[color:var(--wz-surface)] hover:bg-[color:var(--wz-chip)]" style="top:-6px;right:-6px;border-color:var(--wz-border)"
                                  onClick={move |_, w, cx| {
@@ -78,7 +86,7 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
                                  }}>"\u{00D7}"</div>
                         </div>
                     }}
-                    <div class="size-14 rounded-lg flex items-center justify-center cursor-pointer border border-[color:var(--wz-border)] hover:bg-[color:var(--wz-chip)]" onClick={move |_, _, _| dialog::pick()}>
+                    <div class="size-14 rounded-lg flex items-center justify-center cursor-pointer border border-[color:var(--wz-border)] hover:bg-[color:var(--wz-chip)]" onClick={move |_, _, _| dialog::pick(Kind::Document)}>
                         <img src="public/icons/plus.svg" width="20" height="20" />
                     </div>
                 </div>

@@ -20,8 +20,8 @@ pub fn Attach() {
                         {for (kind, icon) in ITEMS {
                             <div class="w-20 h-20 flex flex-col items-center justify-center gap-2 rounded-lg cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| {
                                 open.set(false);
-                                if kind == Kind::Document {
-                                    dialog::pick();
+                                if matches!(kind, Kind::Document | Kind::Image | Kind::Video) {
+                                    dialog::pick(kind);
                                 }
                                 w.repaint();
                             }}>

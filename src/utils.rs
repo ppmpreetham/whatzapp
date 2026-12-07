@@ -90,6 +90,11 @@ pub fn extension(name: &str) -> String {
 }
 
 #[must_use]
+pub fn visual(mime: &str) -> bool {
+    mime.starts_with("image/") || mime.starts_with("video/")
+}
+
+#[must_use]
 pub fn mime(name: &str) -> String {
     mime_guess::from_path(name).first_or_octet_stream().to_string()
 }
