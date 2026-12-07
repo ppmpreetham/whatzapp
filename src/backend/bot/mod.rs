@@ -100,7 +100,7 @@ fn publish(mut event: Event) {
 
 async fn handle(client: Arc<Client>, out: Outgoing) {
     match out {
-        Outgoing::Text { chat, text, id, quote } => send::deliver(&client, chat, text, id, quote).await,
+        Outgoing::Text { chat, text, id, quote, mentions } => send::deliver(&client, chat, text, id, quote, mentions).await,
         Outgoing::Older { chat, loaded } => send::older(&client, chat, loaded).await,
         Outgoing::React { chat, id, mine, emoji } => send::react(&client, chat, id, mine, emoji).await,
         Outgoing::Download { chat, id } => pull::image(&client, chat, id).await,

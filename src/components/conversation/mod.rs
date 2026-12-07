@@ -1,4 +1,5 @@
 mod attach;
+mod chips;
 mod composer;
 mod emoji;
 mod feed;

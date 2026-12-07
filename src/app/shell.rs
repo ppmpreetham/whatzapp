@@ -1,5 +1,4 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-
 use blenderui::shell::{self, MenuItem, ShellEvent, Tray};
 
 use crate::hub::Hub;

@@ -3,11 +3,13 @@ use blenderui::prelude::*;
 use super::attach::Attach;
 use super::emoji::Emoji;
 use super::picker::Pick;
-use super::shortcode::{accept, Shortcode, Shortcodes};
+use super::chips::Chips;
+use super::shortcode::{commit, crowd, open, tagged, Shortcode, Shortcodes};
 use crate::backend::event;
 use crate::backend::quote::Quote;
 use crate::components::thread::name;
 use crate::components::thread::Chats;
+use crate::prefs;
 
 #[component]
 pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Shortcode, reply: Signal<Option<Quote>>, edit: Signal<Option<(String, String)>>) {
@@ -19,9 +21,10 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
         if text.is_empty() {
             return;
         }
+        let (text, mentions) = crowd(inbox, chat, |who| tagged(&text, who));
         inbox.with(|c| c.list.get(chat).map(|c| match edit.update_untracked(Option::take) {
             Some((id, _)) => event::edit(&c.jid, &id, &text),
-            None => event::send(&c.jid, &text, reply.update_untracked(Option::take)),
+            None => event::send(&c.jid, &text, reply.update_untracked(Option::take), mentions),
         }));
         draft.set(String::new());
     };
@@ -45,22 +48,30 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
                 None => rsx! { <div /> },
             }}
             <div class="flex items-end gap-2">
-            <Shortcodes draft={draft} list={list} />
+            <Shortcodes draft={draft} list={list} inbox={inbox} chat={chat} />
             <Emoji pick={Pick::Draft(draft, "composer")} right={false} />
             <Attach />
-            <label class="flex-1 min-w-0 flex items-center min-h-10 px-3.5 rounded-[20px] bg-[color:var(--wz-surface)] text-[color:var(--wz-fg)] focus-within:bg-[color:var(--wz-chip)]">
+            <label class="relative flex-1 min-w-0 flex items-center min-h-10 px-3.5 rounded-[20px] bg-[color:var(--wz-surface)] text-[color:var(--wz-fg)] focus-within:bg-[color:var(--wz-chip)]">
+ <Chips draft={draft} inbox={inbox} chat={chat} />
                 <textarea id="composer" class="flex-1 min-w-0 py-2.5 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)] field-sizing-content max-h-32" rows="1" live="true" placeholder="Type a message"
                           value={draft.get()}
-                          onInput={move |e| {
-                              list.at.set(0);
+                          onKeyDown={move |e, w, cx| {
+                              if e.keystroke.key.eq_ignore_ascii_case("tab") && prefs::accept().tab() && crowd(inbox, chat, |who| draft.with(|d| open(d, who)) && commit(w, draft, list.at.get(), who, draft.with(String::len))) {
+                                  cx.prevent_default();
+                                  cx.stop_propagation();
+                              }
+                          }}
+                          onInput={move |e, w, _| {
                               let v = e.value.replace('\t', "");
                               let entered = v.ends_with('\n') && !shift.get();
-                              if let Some(done) = (entered || e.value.contains('\t')).then(|| accept(v.trim_end(), list.at.get())).flatten() {
-                                  draft.set(done);
+                              let picked = (entered && prefs::accept().enter()) || (e.value.contains('\t') && prefs::accept().tab());
+                              if picked && crowd(inbox, chat, |who| commit(w, draft, list.at.get(), who, e.value.len())) {
+                                  list.at.set(0);
                               } else if entered {
                                   draft.set(v.trim_end().to_string());
                                   send();
                               } else {
+                                  list.at.set(0);
                                   draft.set(v);
                               }
                           }} />

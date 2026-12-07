@@ -1,36 +1,103 @@
+use std::collections::BTreeMap;
+use std::ops::Range;
+
 use blenderui::prelude::*;
 
 use super::picker::supported;
+use crate::components::thread::{tint, Chats};
+use crate::utils;
 
 const REACH: usize = 32;
 const MOST: usize = 8;
+const ROW: f32 = 36.0;
 
-pub fn word(text: &str) -> Option<&str> {
+pub type People = BTreeMap<String, String>;
+
+struct Entry {
+    glyph: Option<&'static str>,
+    name: String,
+    hint: String,
+    insert: String,
+}
+
+pub fn crowd<R>(inbox: Signal<Chats>, chat: usize, f: impl FnOnce(&People) -> R) -> R {
+    inbox.with(|c| match c.list.get(chat).filter(|c| utils::is_group(&c.jid)) {
+        Some(c) => f(&c.people),
+        None => f(&People::new()),
+    })
+}
+
+fn trigger(text: &str, mark: char, shortest: usize) -> Option<(usize, &str)> {
     let mut from = text.len().saturating_sub(REACH);
     while !text.is_char_boundary(from) {
         from += 1;
     }
-    let at = from + text[from..].rfind(':')?;
-    let word = &text[at + 1..];
+    let at = from + text[from..].rfind(mark)?;
+    let word = &text[at + mark.len_utf8()..];
     let fresh = text[..at].chars().next_back().is_none_or(char::is_whitespace);
-    (fresh && word.len() >= 2 && word.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'-'))).then_some(word)
+    (fresh && word.len() >= shortest && word.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '+' | '-'))).then_some((at, word))
 }
 
-fn matches(word: &str) -> Vec<(&'static str, &'static str)> {
+fn emoji(word: &str) -> Vec<Entry> {
     let word = word.to_lowercase();
-    let mut found: Vec<_> = emojis::iter().filter(|e| supported(e)).filter_map(|e| Some((e.as_str(), e.shortcodes().find(|s| s.starts_with(&word))?))).collect();
+    let mut found: Vec<_> = emojis::iter().filter(|e| supported(e)).filter_map(|e| Some((e, e.shortcodes().find(|s| s.starts_with(&word))?))).collect();
     found.sort_by_key(|(_, code)| code.len());
     found.truncate(MOST);
+    found.into_iter().map(|(e, code)| Entry { glyph: Some(e.as_str()), name: format!(":{code}:"), hint: String::new(), insert: e.as_str().into() }).collect()
+}
+
+fn people(word: &str, who: &People) -> Vec<Entry> {
+    let word = word.to_lowercase();
+    let mut found: Vec<_> = who.iter().filter(|(_, name)| name.to_lowercase().contains(&word)).collect();
+    found.sort_by_key(|(_, name)| (!name.to_lowercase().starts_with(&word), name.len()));
+    found.truncate(MOST);
+    found.into_iter().map(|(jid, name)| Entry { glyph: None, name: name.clone(), hint: format!("@{}", utils::user(jid)), insert: format!("@{name} ") }).collect()
+}
+
+fn suggest(text: &str, who: &People) -> Option<(usize, Vec<Entry>)> {
+    let (at, entries) = match (trigger(text, ':', 2), trigger(text, '@', 0)) {
+        (Some((at, word)), _) => (at, emoji(word)),
+        (_, Some((at, word))) => (at, people(word, who)),
+        _ => return None,
+    };
+    Some((at, entries)).filter(|(_, found)| !found.is_empty())
+}
+
+fn named<'a>(text: &str, who: &'a People) -> Vec<(Range<usize>, &'a str)> {
+    let mut found: Vec<_> = who.iter().flat_map(|(jid, name)| text.match_indices(&format!("@{name}")).map(|(at, tag)| (at..at + tag.len(), jid.as_str())).collect::<Vec<_>>()).collect();
+    found.sort_by_key(|(r, _)| (r.start, std::cmp::Reverse(r.end)));
+    found.dedup_by(|current, previous| current.0.start < previous.0.end);
     found
 }
 
-fn complete(text: &str, word: &str, emoji: &str) -> String {
-    format!("{}{emoji}", &text[..text.len() - word.len() - 1])
+pub fn marks(text: &str, who: &People) -> Vec<(Range<usize>, bool)> {
+    let mut found: Vec<_> = named(text, who).into_iter().map(|(r, _)| (r, true)).collect();
+    found.extend(trigger(text, '@', 0).filter(|(at, word)| named(text, who).iter().all(|(r, _)| r.end <= *at || r.start >= at + 1 + word.len())).map(|(at, word)| (at..at + 1 + word.len(), false)));
+    found
 }
 
-pub fn accept(text: &str, nth: usize) -> Option<String> {
-    let word = word(text)?;
-    matches(word).get(nth).map(|(emoji, _)| complete(text, word, emoji))
+pub fn tagged(text: &str, who: &People) -> (String, Vec<String>) {
+    let (mut out, mut at, mut jids) = (String::with_capacity(text.len()), 0, Vec::new());
+    for (range, jid) in named(text, who) {
+        out.push_str(&text[at..range.start]);
+        out.push('@');
+        out.push_str(utils::user(jid));
+        jids.push(jid.to_string());
+        at = range.end;
+    }
+    out.push_str(&text[at..]);
+    (out, jids)
+}
+
+pub fn open(text: &str, who: &People) -> bool {
+    suggest(text, who).is_some()
+}
+
+pub fn commit(w: &mut blenderui::Window, draft: Signal<String>, nth: usize, who: &People, end: usize) -> bool {
+    let Some((start, insert)) = draft.with(|d| suggest(d, who).and_then(|(at, found)| found.into_iter().nth(nth).map(|entry| (at, entry.insert)))) else { return false };
+    w.replace_text("composer", start, end, &insert);
+    draft.update(|d| d.replace_range(start.., &insert));
+    true
 }
 
 #[derive(Clone, Copy)]
@@ -56,30 +123,35 @@ impl Shortcode {
 }
 
 #[component]
-pub fn Shortcodes(draft: Signal<String>, list: Shortcode) {
-    let found = draft.with(|d| word(d).map(matches)).unwrap_or_default();
+pub fn Shortcodes(draft: Signal<String>, list: Shortcode, inbox: Signal<Chats>, chat: usize) {
+    let found = crowd(inbox, chat, |who| draft.with(|d| suggest(d, who).map(|(_, found)| found))).unwrap_or_default();
     list.count.update_untracked(|n| *n = found.len());
-    let current = list.at.get().min(found.len().saturating_sub(1));
+    let (current, tall) = (list.at.get().min(found.len().saturating_sub(1)), found.len() as f32 * ROW + 8.0);
+    let shown = if found.is_empty() { "opacity-0 translate-y-2 scale-95 pointer-events-none" } else { "opacity-100 translate-y-0 scale-100" };
 
     rsx! {
-        {match found.is_empty() {
-            true => rsx! { <div class="absolute" /> },
-            false => rsx! {
-                <div class="absolute bottom-16 left-4 z-10 w-72 overflow-hidden rounded-lg border bg-[color:var(--wz-surface)]" style="border-color:var(--wz-border)">
-                    {for (at, (emoji, code)) in found.into_iter().enumerate() {
-                        <div class={if at == current { "flex items-center gap-3 px-3 py-1.5 text-sm cursor-pointer bg-[color:var(--wz-chip)]" } else { "flex items-center gap-3 px-3 py-1.5 text-sm cursor-pointer hover:bg-[color:var(--wz-chip)]" }}
-                             onClick={move |_, w, _| {
-                                 if let Some(done) = draft.with(|d| word(d).map(|word| complete(d, word, emoji))) {
-                                     draft.set(done);
-                                 }
-                                 w.focus_input("composer");
-                             }}>
-                            <span class="text-xl">{emoji}</span>
-                            <span>{format!(":{code}:")}</span>
-                        </div>
-                    }}
-                </div>
-            },
-        }}
+        <div class={format!("absolute bottom-16 left-4 z-10 w-72 overflow-hidden rounded-xl border bg-[color:var(--wz-surface)] transition-[opacity,transform,height] duration-200 {shown}")} style={format!("border-color:var(--wz-border);height:{tall}px")}>
+            <div class="relative p-1">
+                <div class="absolute left-1 right-1 top-1 h-9 rounded-lg bg-[color:var(--wz-chip)] transition-transform duration-150" style={format!("translate:0 {}px", current as f32 * ROW)} />
+                {for (at, entry) in found.into_iter().enumerate() {
+                    <div class="relative h-9 flex items-center gap-3 px-3 text-sm cursor-pointer" onClick={move |_, w, _| {
+                        crowd(inbox, chat, |who| commit(w, draft, at, who, draft.with(String::len)));
+                        w.focus_input("composer");
+                    }}>
+                        {match entry.glyph {
+                            Some(glyph) => rsx! { <span class="size-6 flex items-center justify-center text-xl">{glyph}</span> },
+                            None => rsx! { <span class="size-6 rounded-full flex items-center justify-center text-xs text-white" style={css(&entry.name)}>{utils::initial(&entry.name)}</span> },
+                        }}
+                        <span class="truncate">{entry.name.clone()}</span>
+                        <span class="text-xs text-[color:var(--wz-muted)]">{entry.hint.clone()}</span>
+                    </div>
+                }}
+            </div>
+        </div>
     }
+}
+
+fn css(name: &str) -> String {
+    let c = tint(name);
+    format!("background-color:rgb({},{},{})", (c.r * 255.0) as u8, (c.g * 255.0) as u8, (c.b * 255.0) as u8)
 }

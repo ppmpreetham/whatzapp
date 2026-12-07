@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, VecSource};
@@ -23,6 +23,7 @@ pub struct Chat {
     pub last: SharedString,
     pub by: String,
     pub avatar: SharedString,
+    pub people: BTreeMap<String, String>,
     pub unread: u32,
     pub archived: bool,
     pub pinned: bool,
@@ -41,6 +42,12 @@ pub struct Chats {
 }
 
 impl Chat {
+    fn meet(&mut self, from: &str, by: &str) {
+        if !from.is_empty() && !by.is_empty() {
+            self.people.insert(from.into(), by.into());
+        }
+    }
+
     #[must_use]
     pub fn card(&self) -> Card<'_> {
         Card { name: &self.name, last: &self.last, by: &self.by, avatar: &self.avatar, pinned: self.pinned, muted: self.muted, unread: self.unread, ts: self.ts }
@@ -74,10 +81,11 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
     let at = chats.at(&jid).unwrap_or_else(|| {
         let name = utils::user(&jid).to_string();
         chats.index.insert(jid.as_str().into(), chats.list.len());
-        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), unread: 0, archived: false, pinned: false, muted: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
+        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), people: BTreeMap::new(), unread: 0, archived: false, pinned: false, muted: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
         chats.list.len() - 1
     });
     let chat = &mut chats.list[at];
+    chat.meet(&row.from, &row.by);
     if !name.is_empty() {
         chat.name = tidy(name);
         mention::learn(&chat.jid, &chat.name);
@@ -267,6 +275,7 @@ pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row], loaded: u
             cx.notify();
             (state.source.len() == loaded).then(|| prepend(state, rows))
         });
+        rows.iter().for_each(|r| chat.meet(&r.from, &r.by));
         if let Some(base) = base {
             chat.ids.extend(rows.iter().enumerate().filter(|(_, r)| !r.id.is_empty()).map(|(i, r)| (r.id.clone(), base + i as u64)));
         }

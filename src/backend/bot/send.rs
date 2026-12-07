@@ -22,10 +22,14 @@ fn context(client: &Client, quote: &Quote) -> wa::ContextInfo {
     ctx
 }
 
-pub async fn deliver(client: &Client, chat: String, text: String, id: String, quote: Option<Quote>) {
+pub async fn deliver(client: &Client, chat: String, text: String, id: String, quote: Option<Quote>, mentions: Vec<String>) {
     log::info!("sending to {chat}");
     let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return log::error!("send: bad jid {chat} or id {id}") };
-    let request = SendRequest::new(&to, quote.as_ref().map_or_else(|| wa::Message::text(text.as_str()), |q| wa::Message::text_with_context(text.as_str(), context(client, q)))).with_options(SendOptions::default().with_message_id(message_id));
+    let tagged = quote.as_ref().map(|q| context(client, q)).or_else(|| (!mentions.is_empty()).then(wa::ContextInfo::default)).map(|mut ctx| {
+        ctx.mentioned_jid = mentions;
+        ctx
+    });
+    let request = SendRequest::new(&to, tagged.map_or_else(|| wa::Message::text(text.as_str()), |ctx| wa::Message::text_with_context(text.as_str(), ctx))).with_options(SendOptions::default().with_message_id(message_id));
     let row = Row { mine: true, text, id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::None, quote, ..Row::default() };
     messages::save(&mut [Event::Message { chat: chat.clone(), name: String::new(), row }]);
     match client.send(request).await {

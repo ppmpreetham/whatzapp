@@ -40,7 +40,7 @@ pub enum Event {
 }
 
 pub enum Outgoing {
-    Text { chat: String, text: String, id: String, quote: Option<Quote> },
+    Text { chat: String, text: String, id: String, quote: Option<Quote>, mentions: Vec<String> },
     Older { chat: String, loaded: usize },
     Avatars(Vec<String>),
     Download { chat: String, id: String },
@@ -67,11 +67,11 @@ pub fn since_epoch() -> std::time::Duration {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
 }
 
-pub fn send(chat: &str, text: &str, quote: Option<Quote>) {
+pub fn send(chat: &str, text: &str, quote: Option<Quote>, mentions: Vec<String>) {
     let id = format!("3EB0{:018X}", since_epoch().as_nanos());
     let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::Pending, quote: quote.clone(), ..Row::default() };
     emit(Event::Message { chat: chat.into(), name: String::new(), row });
-    queue(Outgoing::Text { chat: chat.into(), text: text.into(), id, quote });
+    queue(Outgoing::Text { chat: chat.into(), text: text.into(), id, quote, mentions });
 }
 
 pub fn edit(chat: &str, id: &str, text: &str) {

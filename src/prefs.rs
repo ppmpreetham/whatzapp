@@ -1,9 +1,12 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
+use strum::{FromRepr, IntoStaticStr};
+
 use crate::storage;
 
 const UNKNOWN: u8 = u8::MAX;
 static EMBED: AtomicU8 = AtomicU8::new(UNKNOWN);
+static ACCEPT: AtomicU8 = AtomicU8::new(UNKNOWN);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Embed {
@@ -78,4 +81,44 @@ pub fn embed() -> Embed {
 pub fn set_embed(kind: Embed) {
     EMBED.store(kind as u8, Ordering::Relaxed);
     let _ = std::fs::write(storage::root().join("embed"), if kind == Embed::Top { "top" } else { "side" });
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, FromRepr, IntoStaticStr)]
+#[repr(u8)]
+pub enum Accept {
+    Both,
+    Tab,
+    Enter,
+}
+
+impl Accept {
+    #[must_use]
+    pub const fn tab(self) -> bool {
+        !matches!(self, Self::Enter)
+    }
+
+    #[must_use]
+    pub const fn enter(self) -> bool {
+        !matches!(self, Self::Tab)
+    }
+}
+
+pub fn accept() -> Accept {
+    match ACCEPT.load(Ordering::Relaxed) {
+        UNKNOWN => {
+            let kind = match std::fs::read_to_string(storage::root().join("accept")).as_deref().map(str::trim) {
+                Ok("tab") => Accept::Tab,
+                Ok("enter") => Accept::Enter,
+                _ => Accept::Both,
+            };
+            ACCEPT.store(kind as u8, Ordering::Relaxed);
+            kind
+        }
+        value => Accept::from_repr(value).unwrap_or(Accept::Both),
+    }
+}
+
+pub fn set_accept(kind: Accept) {
+    ACCEPT.store(kind as u8, Ordering::Relaxed);
+    let _ = std::fs::write(storage::root().join("accept"), <&str>::from(kind).to_lowercase());
 }
