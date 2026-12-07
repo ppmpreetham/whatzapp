@@ -3,7 +3,7 @@ use whatsapp_rust::send::RevokeType;
 
 use super::publish;
 use crate::backend::event::Event;
-use crate::storage::messages;
+use crate::storage::messages::{self, Stored};
 
 fn target<'a>(to: &'a Jid, id: &str, sender: Option<&'a Jid>, mine: bool) -> Option<MessageRef<'a>> {
     MessageRef::new(to, MessageId::new(id).ok()?, sender, mine).ok()
@@ -31,7 +31,7 @@ pub async fn edit(client: &Client, chat: String, id: String, text: String) {
 }
 
 pub async fn delete(client: &Client, chat: String, id: String, everyone: bool) {
-    let (Ok(to), Some((mine, from))) = (chat.parse::<Jid>(), messages::author(&chat, &id)) else { return };
+    let (Ok(to), Some(Stored { mine, who: from, .. })) = (chat.parse::<Jid>(), messages::stored(&chat, &id)) else { return };
     let sender = from.parse::<Jid>().ok();
     let done = if everyone {
         client.revoke_message_raw(to.clone(), id.clone(), RevokeType::Sender).await.map(drop).map_err(|e| e.to_string())

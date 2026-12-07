@@ -43,3 +43,9 @@ pub fn legible(name: &str, back: Rgba) -> Rgba {
     let mix = |t: f32| Rgba::new(base.r + (end - base.r) * t, base.g + (end - base.g) * t, base.b + (end - base.b) * t, 1.0);
     (0..=10).map(|i| mix(i as f32 / 10.0)).find(|c| contrast(*c, back) >= 4.5).unwrap_or_else(|| mix(1.0))
 }
+
+#[must_use]
+pub fn swatch(name: &str) -> String {
+    let c = tint(name);
+    format!("background-color:rgb({},{},{})", (c.r * 255.0) as u8, (c.g * 255.0) as u8, (c.b * 255.0) as u8)
+}

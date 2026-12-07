@@ -117,13 +117,18 @@ pub fn before(jid: &str, loaded: usize, limit: usize) -> Vec<Row> {
     chats().and_then(older).unwrap_or_default()
 }
 
-pub fn desc(jid: &str, id: &str) -> Option<(String, Vec<u8>, Kind)> {
-    let found = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, Kind::from_repr(r.get(2)?).unwrap_or_default()));
-    chats().ok()?.query_row("SELECT hash, desc, kind FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2", params![jid, id], found).ok()
+pub struct Stored {
+    pub hash: String,
+    pub desc: Vec<u8>,
+    pub kind: Kind,
+    pub text: String,
+    pub mine: bool,
+    pub who: String,
 }
 
-pub fn author(jid: &str, id: &str) -> Option<(bool, String)> {
-    chats().ok()?.query_row("SELECT mine, who FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2", params![jid, id], |r| Ok((r.get(0)?, r.get(1)?))).ok()
+pub fn stored(jid: &str, id: &str) -> Option<Stored> {
+    let found = |r: &rusqlite::Row| Ok(Stored { hash: r.get(0)?, desc: r.get(1)?, kind: Kind::from_repr(r.get(2)?).unwrap_or_default(), text: r.get(3)?, mine: r.get(4)?, who: r.get(5)? });
+    chats().ok()?.query_row("SELECT hash, desc, kind, text, mine, who FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2", params![jid, id], found).ok()
 }
 
 pub fn oldest(jid: &str) -> Option<(String, bool, u64)> {

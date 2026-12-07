@@ -51,6 +51,7 @@ pub enum Outgoing {
     Call(Act),
     Edit { chat: String, id: String, text: String },
     Members(String),
+    Forward { chat: String, id: String, to: String },
     Delete { chat: String, id: String, everyone: bool },
 }
 
@@ -65,15 +66,23 @@ pub fn channel() -> Option<(UnboundedReceiver<Event>, UnboundedReceiver<Outgoing
     Some((events, outbox))
 }
 
+pub fn fresh() -> String {
+    format!("3EB0{:018X}", since_epoch().as_nanos())
+}
+
 pub fn since_epoch() -> std::time::Duration {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
 }
 
 pub fn send(chat: &str, text: &str, quote: Option<Quote>, mentions: Vec<String>) {
-    let id = format!("3EB0{:018X}", since_epoch().as_nanos());
+    let id = fresh();
     let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::Pending, quote: quote.clone(), ..Row::default() };
     emit(Event::Message { chat: chat.into(), name: String::new(), row });
     queue(Outgoing::Text { chat: chat.into(), text: text.into(), id, quote, mentions });
+}
+
+pub fn forward(chat: &str, id: &str, to: &str) {
+    queue(Outgoing::Forward { chat: chat.into(), id: id.into(), to: to.into() });
 }
 
 pub fn members(chat: &str) {
@@ -111,7 +120,7 @@ pub fn download(chat: &str, id: &str) {
 }
 
 pub fn file(chat: &str, path: &str, caption: &str) {
-    let id = format!("3EB0{:018X}", since_epoch().as_nanos());
+    let id = fresh();
     queue(Outgoing::File { chat: chat.into(), path: path.into(), caption: caption.into(), id });
 }
 

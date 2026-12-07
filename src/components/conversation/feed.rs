@@ -9,7 +9,7 @@ use crate::backend::quote::Quote;
 use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, attachment, jump, listen, scrub, seek, select, target, visit, voters, zoom, FILE, LINK, OPTION, PLAY, REPLY, SEEK, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot, kin};
 
 #[component]
-pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, reply: Signal<Option<Quote>>, edit: Signal<Option<(String, String)>>) {
+pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, reply: Signal<Option<Quote>>, edit: Signal<Option<(String, String)>>, forward: Signal<Option<(String, String)>>) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
     let open = use_signal(None::<Anchor>);
     let pointing = use_signal(false);
@@ -98,7 +98,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
                 None => rsx! { <div /> },
             }}
             {match menu.get() {
-                Some(spot) => rsx! { <Menu spot={spot} menu={menu} open={open} edit={edit} /> },
+                Some(spot) => rsx! { <Menu spot={spot} menu={menu} open={open} edit={edit} forward={forward} /> },
                 None => rsx! { <div /> },
             }}
         </div>

@@ -1,6 +1,7 @@
 use blenderui::prelude::*;
 
 use crate::components::burn::Burn;
+use crate::components::forward::Forward;
 use crate::components::settings::Settings;
 use crate::components::upload::Upload;
 use crate::components::viewer::Viewer;
@@ -12,6 +13,10 @@ pub fn Overlay(hub: Hub) {
         {match hub.settings.get() {
             true => rsx! { <Settings hub={hub} /> },
             false => rsx! { <div /> },
+        }}
+        {match hub.forward.get() {
+            Some(_) => rsx! { <Forward hub={hub} /> },
+            None => rsx! { <div /> },
         }}
         {match hub.view.get() {
             Some(path) => rsx! { <Viewer path={SharedString::from(path)} view={hub.view} /> },

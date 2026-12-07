@@ -1,7 +1,9 @@
 pub mod burn;
 pub mod call;
 pub mod conversation;
+pub mod dot;
 pub mod face;
+pub mod forward;
 pub mod settings;
 pub mod sight;
 pub mod sidebar;

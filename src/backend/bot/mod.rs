@@ -1,6 +1,7 @@
 mod call;
 mod contacts;
 mod file;
+mod forward;
 mod group;
 mod history;
 mod identity;
@@ -107,6 +108,7 @@ async fn handle(client: Arc<Client>, out: Outgoing) {
         Outgoing::React { chat, id, mine, emoji } => send::react(&client, chat, id, mine, emoji).await,
         Outgoing::Download { chat, id } => pull::image(&client, chat, id).await,
         Outgoing::File { chat, path, caption, id } => file::deliver(&client, chat, path, caption, id).await,
+        Outgoing::Forward { chat, id, to } => forward::forward(&client, chat, id, to).await,
         Outgoing::Members(chat) => group::members(&client, chat).await,
         Outgoing::Edit { chat, id, text } => revise::edit(&client, chat, id, text).await,
         Outgoing::Delete { chat, id, everyone } => revise::delete(&client, chat, id, everyone).await,

@@ -5,6 +5,7 @@ use whatsapp_rust::waproto::buffa::Message as _;
 use crate::backend::event::{emit, Event};
 use crate::backend::kind::Kind;
 use crate::backend::lottie;
+use crate::storage::messages::Stored;
 use crate::storage::{media, messages};
 use crate::utils;
 
@@ -14,7 +15,7 @@ pub async fn image(client: &Client, chat: String, id: String) {
 }
 
 async fn fetch(client: &Client, chat: &str, id: &str) -> Option<String> {
-    let (hash, desc, kind) = messages::desc(chat, id)?;
+    let Stored { hash, desc, kind, .. } = messages::stored(chat, id)?;
     let limits = DownloadLimits::default();
     let (bytes, name) = match kind {
         Kind::Document => {
