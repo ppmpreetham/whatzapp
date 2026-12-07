@@ -68,7 +68,7 @@ fn people(word: &str, who: &People) -> Vec<Entry> {
 }
 
 fn suggest(text: &str, who: &People) -> Option<(usize, Vec<Entry>)> {
-    let (at, entries) = match (trigger(text, ':', 2), trigger(text, '@', 0)) {
+    let (at, entries) = match (trigger(text, ':', 1), trigger(text, '@', 0)) {
         (Some((at, word)), _) => (at, emoji(word)),
         (_, Some((at, word))) => (at, people(word, who)),
         _ => return None,
