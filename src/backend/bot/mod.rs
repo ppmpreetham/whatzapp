@@ -47,9 +47,10 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
         .on_connected(|client| async move {
             emit(Event::Connected);
             tokio::spawn(async move {
-                journal::resume(&client).await;
-                avatar::mine(&client).await;
-                contacts::resync(&client).await;
+                tokio::join!(avatar::mine(&client), async {
+                    journal::resume(&client).await;
+                    contacts::resync(&client).await;
+                });
             });
         })
         .on_logged_out(|_| async { LOGGED_OUT.store(true, Ordering::SeqCst) })
