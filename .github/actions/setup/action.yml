@@ -8,6 +8,6 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y cmake nasm pkg-config clang libclang-dev libx11-dev libwayland-dev libxkbcommon-dev wayland-protocols libasound2-dev libv4l-dev libxcb1-dev libxrandr-dev libdbus-1-dev libpipewire-0.3-dev libgbm-dev
+        sudo apt-get install -y cmake nasm pkg-config clang libclang-dev libx11-dev libwayland-dev libxkbcommon-dev wayland-protocols libasound2-dev libv4l-dev libxcb1-dev libxrandr-dev libdbus-1-dev libpipewire-0.3-dev libgbm-dev libegl1-mesa-dev libgl1-mesa-dev libdrm-dev libspa-0.2-dev libudev-dev
     - if: runner.os == 'Windows'
       uses: ilammy/setup-nasm@v1
