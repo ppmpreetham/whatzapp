@@ -65,7 +65,7 @@ fn people(word: &str, who: &People) -> Vec<Entry> {
     let mut found: Vec<_> = who.iter().filter(|(_, name)| name.to_lowercase().contains(&word)).collect();
     found.sort_by_key(|(_, name)| (!name.to_lowercase().starts_with(&word), name.len()));
     found.truncate(MOST);
-    found.into_iter().map(|(jid, name)| Entry { glyph: None, name: name.clone(), hint: format!("@{}", utils::user(jid)), insert: format!("@{name} ") }).collect()
+    found.into_iter().map(|(jid, name)| Entry { glyph: None, name: name.clone(), hint: format!("@{}", utils::user(jid)), insert: format!("@{name}  ") }).collect()
 }
 
 fn suggest(text: &str, who: &People) -> Option<(usize, Vec<Entry>)> {
@@ -78,6 +78,9 @@ fn suggest(text: &str, who: &People) -> Option<(usize, Vec<Entry>)> {
 }
 
 fn named<'a>(text: &str, who: &'a People) -> Vec<(Range<usize>, &'a str)> {
+    if !text.contains('@') {
+        return Vec::new();
+    }
     let mut found: Vec<_> = who.iter().flat_map(|(jid, name)| text.match_indices(&format!("@{name}")).map(|(at, tag)| (at..at + tag.len(), jid.as_str())).collect::<Vec<_>>()).collect();
     found.sort_by_key(|(r, _)| (r.start, std::cmp::Reverse(r.end)));
     found.dedup_by(|current, previous| current.0.start < previous.0.end);
@@ -85,8 +88,9 @@ fn named<'a>(text: &str, who: &'a People) -> Vec<(Range<usize>, &'a str)> {
 }
 
 pub fn marks(text: &str, who: &People) -> Vec<(Range<usize>, bool)> {
-    let mut found: Vec<_> = named(text, who).into_iter().map(|(r, _)| (r, true)).collect();
-    found.extend(trigger(text, '@', 0).filter(|(at, word)| named(text, who).iter().all(|(r, _)| r.end <= *at || r.start >= at + 1 + word.len())).map(|(at, word)| (at..at + 1 + word.len(), false)));
+    let named = named(text, who);
+    let mut found: Vec<_> = named.iter().map(|(r, _)| (r.clone(), true)).collect();
+    found.extend(trigger(text, '@', 0).filter(|(at, word)| named.iter().all(|(r, _)| r.end <= *at || r.start >= at + 1 + word.len())).map(|(at, word)| (at..at + 1 + word.len(), false)));
     found
 }
 
@@ -97,7 +101,7 @@ pub fn tagged(text: &str, who: &People) -> (String, Vec<String>) {
         out.push('@');
         out.push_str(utils::user(jid));
         jids.push(jid.to_string());
-        at = range.end;
+        at = range.end + usize::from(text[range.end..].starts_with("  "));
     }
     out.push_str(&text[at..]);
     (out, jids)
@@ -113,8 +117,11 @@ pub fn dress(w: &mut blenderui::Window, text: &str, who: &People) -> Marks {
 }
 
 pub fn hop(w: &mut blenderui::Window, draft: Signal<String>, who: &People, key: &str) -> bool {
-    let Some(caret) = w.caret("composer") else { return false };
     let key = key.to_ascii_lowercase();
+    if !["left", "right", "backspace", "delete"].iter().any(|k| key.ends_with(k)) {
+        return false;
+    }
+    let Some(caret) = w.caret("composer") else { return false };
     let text = draft.get();
     let found = named(&text, who).into_iter().map(|(r, _)| r).find(|r| if key.ends_with("left") || key.ends_with("backspace") { r.start < caret && caret <= r.end } else { r.start <= caret && caret < r.end });
     let Some(range) = found else { return false };
