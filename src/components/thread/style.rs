@@ -20,6 +20,7 @@ use super::poll;
 use crate::backend::poll::Poll;
 use crate::backend::model::State;
 use crate::components::face;
+use crate::needle;
 use crate::prefs;
 use crate::storage::avatars;
 use crate::theme;
@@ -373,7 +374,8 @@ impl ItemPainter for Style {
             hot.push((at, document::PART));
         }
         let marked = self.marks.get(&rec.id).map_or(&[][..], Vec::as_slice);
-        let inks = format::Inks { text: ink, link: self.read, shade: self.muted };
+        let needle = needle::get();
+        let inks = format::Inks { text: ink, link: self.read, shade: self.muted, needle: &needle };
         for i in 0..lines.count() {
             hot.extend(format::draw(sink, marked, rec.text, lines.line(rec.text, i).trim_end_matches(FIGURE), bx + PAD_X * scale, by + (PAD_Y + above + LINE * (i as f32 + 0.5)) * scale, FONT * scale, &inks));
         }

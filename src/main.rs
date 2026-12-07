@@ -10,6 +10,7 @@ pub mod pages;
 mod fonts;
 mod icons;
 mod hub;
+mod needle;
 mod prefs;
 mod theme;
 mod backend;

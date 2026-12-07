@@ -13,6 +13,7 @@ pub enum Style {
     Mono,
     Link,
     Mention,
+    Found,
     Quote,
     Bullet,
     Number,
@@ -115,18 +116,30 @@ const fn dim(span: &Span, at: usize) -> bool {
 }
 
 #[derive(Clone, Copy)]
-pub struct Inks {
+pub struct Inks<'a> {
     pub text: Rgba,
     pub link: Rgba,
     pub shade: Rgba,
+    pub needle: &'a str,
+}
+
+fn found(text: &str, needle: &str, within: Range<usize>) -> Vec<Span> {
+    if needle.trim().is_empty() {
+        return Vec::new();
+    }
+    within
+        .filter(|&at| text.get(at..at + needle.len()).is_some_and(|s| s.eq_ignore_ascii_case(needle)))
+        .map(|at| Span { range: at..at + needle.len(), style: Style::Found })
+        .collect()
 }
 
 pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x: f32, cy: f32, size: f32, inks: &Inks) -> Vec<(Rect, u32)> {
-    let Inks { text: ink, link, shade } = *inks;
+    let Inks { text: ink, link, shade, needle } = *inks;
     let mut hot = Vec::new();
     let from = line.as_ptr() as usize - text.as_ptr() as usize;
     let to = from + line.len();
-    let here: Vec<&Span> = marked.iter().filter(|s| s.range.start < to && s.range.end > from).collect();
+    let lit = found(text, needle, from..to);
+    let here: Vec<&Span> = marked.iter().chain(&lit).filter(|s| s.range.start < to && s.range.end > from).collect();
     if here.is_empty() {
         sink.text(x, cy, line, size, ink);
         return hot;
@@ -168,6 +181,10 @@ pub fn draw(sink: &mut dyn PaintSink, marked: &[Span], text: &str, line: &str, x
         }
         let faded = marker.is_some();
         let colour = if faded { ink.opacity(DIM) } else if has(Style::Link) || has(Style::Mention) { link } else { ink };
+        let colour = if has(Style::Found) { Rgba::new(0.0, 0.0, 0.0, 1.0) } else { colour };
+        if has(Style::Found) {
+            sink.round(Rect::new(x - 1.0, cy - size * 0.7, width + 2.0, size * 1.4), 3.0, Rgba::new(1.0, 0.82, 0.0, 0.55));
+        }
         if !faded && (has(Style::Code) || has(Style::Mono)) {
             sink.round(Rect::new(x - 1.0, cy - size * 0.7, width + 2.0, size * 1.4), 3.0, shade.opacity(0.25));
         }

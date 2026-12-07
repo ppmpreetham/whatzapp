@@ -3,6 +3,7 @@ use blenderui::vlist::ItemSource;
 
 use super::ROUND;
 use crate::components::thread::{older, reveal, Chats};
+use crate::needle;
 use crate::storage::messages;
 use crate::utils::cx;
 
@@ -27,7 +28,6 @@ fn go(chats: &mut Chats, cx: &mut App, chat: usize, offset: usize) {
 #[derive(Clone, Copy)]
 pub struct Find {
     pub open: Signal<bool>,
-    needle: Signal<String>,
     hits: Signal<Vec<usize>>,
     at: Signal<usize>,
 }
@@ -35,17 +35,17 @@ pub struct Find {
 impl Find {
     #[must_use]
     pub fn create() -> Self {
-        Self { open: use_signal(false), needle: use_signal(String::new()), hits: use_signal(Vec::new()), at: use_signal(0) }
+        Self { open: use_signal(false), hits: use_signal(Vec::new()), at: use_signal(0) }
     }
 
     #[must_use]
     pub fn text(self) -> String {
-        self.needle.get()
+        needle::get()
     }
 
     pub fn tally(self) -> String {
         let total = self.hits.with(Vec::len);
-        match (total, self.needle.with(|n| n.trim().is_empty())) {
+        match (total, needle::get().trim().is_empty()) {
             (0, true) => String::new(),
             (0, false) => "0 / 0".into(),
             _ => format!("{} / {total}", self.at.get() + 1),
@@ -53,16 +53,19 @@ impl Find {
     }
 
     pub fn clear(self) {
-        self.needle.set(String::new());
+        needle::set("");
         self.hits.set(Vec::new());
         self.at.set(0);
     }
 
     pub fn query(self, inbox: Signal<Chats>, chat: usize, text: &str, cx: &mut App) {
-        if text != self.needle.get() {
-            self.needle.set(text.into());
+        if text != needle::get() {
+            needle::set(text);
             self.hits.set(inbox.with(|c| hits(c, chat, text)));
             self.jump(inbox, chat, 0, cx);
+            if let Some(thread) = inbox.with(|c| c.list.get(chat).map(|c| c.thread)) {
+                thread.update(cx, |_, cx| cx.notify());
+            }
         }
     }
 
