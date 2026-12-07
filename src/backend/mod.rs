@@ -11,6 +11,7 @@ mod journal;
 pub mod kind;
 pub mod media;
 pub mod model;
+pub mod paste;
 pub mod poll;
 pub mod quote;
 pub mod session;

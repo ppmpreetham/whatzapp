@@ -12,6 +12,7 @@ use crate::backend::event::{since_epoch, Event};
 use crate::backend::kind::Kind;
 use crate::backend::media::Media;
 use crate::backend::model::{Row, State};
+use crate::backend::paste;
 use crate::storage::media::{keep, save};
 use crate::utils;
 
@@ -73,6 +74,7 @@ fn message(kind: Kind, up: UploadResponse, mime: String, name: String, caption: 
 
 pub async fn deliver(client: &Client, chat: String, path: String, caption: String, id: String) {
     let Ok(bytes) = tokio::fs::read(&path).await else { return log::error!("send: cannot read {path}") };
+    paste::clear(&path);
     let (name, mime, hash) = (utils::file_name(&path), utils::mime(&path), utils::hex(&Sha256::digest(&bytes)));
     let (kind, upload) = kind_of(&mime);
     let sight = if kind == Kind::Image { preview(&bytes) } else { (0, 0, Vec::new()) };
