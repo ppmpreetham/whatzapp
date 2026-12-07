@@ -131,6 +131,12 @@ pub fn stored(jid: &str, id: &str) -> Option<Stored> {
     chats().ok()?.query_row("SELECT hash, desc, kind, text, mine, who FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2", params![jid, id], found).ok()
 }
 
+pub fn seen(jid: &str, id: &str) -> Vec<String> {
+    let Ok(db) = chats() else { return Vec::new() };
+    let Ok(mut query) = db.prepare("SELECT who FROM seen WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2") else { return Vec::new() };
+    query.query_map(params![jid, id], |r| r.get(0)).map(|rows| rows.flatten().collect()).unwrap_or_default()
+}
+
 pub fn oldest(jid: &str) -> Option<(String, bool, u64)> {
     let anchor = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as u64));
     chats().ok()?.query_row(OLDEST, [jid], anchor).ok()

@@ -71,7 +71,13 @@ pub async fn sync(event: &Wa, client: &Client) {
                         };
                         Some((ts, event))
                     });
-                    main.into_iter().chain(listed(info, &chat.id).into_iter().map(move |event| (ts, event)))
+                    let readers: Vec<(u64, Event)> = info
+                        .user_receipt
+                        .iter()
+                        .filter(|r| r.read_timestamp.is_some_and(|at| at > 0))
+                        .filter_map(|r| Some((ts, Event::Seen { chat: chat.id.clone(), id: key.and_then(|k| k.id.clone())?, who: bare(&r.user_jid) })))
+                        .collect();
+                    main.into_iter().chain(readers).chain(listed(info, &chat.id).into_iter().map(move |event| (ts, event)))
                 })
                 .collect();
             found.sort_by_key(|(at, _)| *at);
@@ -87,7 +93,10 @@ pub async fn sync(event: &Wa, client: &Client) {
         if let Event::Message { row, .. } = event {
             normalize(client, row).await;
         }
-        if let Event::Message { chat, .. } | Event::Vote { chat, .. } | Event::Pin { chat, .. } | Event::Name { chat, .. } | Event::Chat { chat, .. } | Event::Reaction { chat, .. } = event {
+        if let Event::Seen { who, .. } = event {
+            *who = canon(client, who).await;
+        }
+        if let Event::Message { chat, .. } | Event::Seen { chat, .. } | Event::Vote { chat, .. } | Event::Pin { chat, .. } | Event::Name { chat, .. } | Event::Chat { chat, .. } | Event::Reaction { chat, .. } = event {
             *chat = canon(client, chat).await;
         }
     }

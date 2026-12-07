@@ -6,6 +6,7 @@ use super::identity::canon;
 use super::publish;
 use crate::backend::event::Event;
 use crate::backend::model::State;
+use crate::utils;
 
 pub fn status(chat: &str, id: &str, state: State) {
     publish(Event::Status { chat: chat.into(), id: id.into(), state });
@@ -19,6 +20,16 @@ pub async fn receipt(event: &Wa, client: &Client) {
         _ => return,
     };
     let chat = canon(client, &r.source.chat.to_string()).await;
+    if utils::is_group(&chat) {
+        let who = canon(client, &r.source.sender.to_non_ad().to_string()).await;
+        r.message_ids.iter().for_each(|id| {
+            if state == State::Read {
+                publish(Event::Seen { chat: chat.clone(), id: id.to_string(), who: who.clone() });
+            }
+            status(&chat, id.as_ref(), State::Delivered);
+        });
+        return;
+    }
     r.message_ids.iter().for_each(|id| status(&chat, id.as_ref(), state));
 }
 

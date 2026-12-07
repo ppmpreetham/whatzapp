@@ -12,6 +12,7 @@ const SAVED: u8 = 2;
 const EDIT: &str = "UPDATE messages SET text = ?3, edited = 1 WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2";
 const REVOKE: &str = "UPDATE messages SET text = ?3, kind = 0, w = 0, h = 0, size = 0, mime = '', hash = '', desc = X'', name = '' WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2";
 const FORGET: &str = "DELETE FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2";
+const SEEN: &str = "INSERT OR IGNORE INTO seen(chat, id, who) SELECT id, ?2, ?3 FROM chats WHERE jid = ?1";
 const THUMB: &str = "INSERT OR IGNORE INTO thumbs(hash, bytes) VALUES(?1, ?2)";
 const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, w, h, size, mime, hash, desc, who, src, name) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15 FROM messages WHERE chat = ?1 HAVING ?4 = '' OR NOT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND id = ?4)";
 const LINK: &str = "INSERT OR REPLACE INTO links(chat, id, url, title, descr, hash) VALUES(?1, ?2, ?3, ?4, ?5, ?6)";
@@ -92,6 +93,9 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                 } else {
                     tx.execute(FORGET, params![&*chat, &*id])?;
                 }
+            }
+            Event::Seen { chat, id, who } => {
+                tx.execute(SEEN, params![&*chat, &*id, &*who])?;
             }
             Event::Status { chat, id, state } => {
                 tx.execute(STATE, params![&*chat, &*id, *state as u8])?;

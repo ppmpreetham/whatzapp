@@ -37,6 +37,7 @@ pub enum Event {
     Picture(Side),
     Edited { chat: String, id: String, text: String },
     Members { chat: String, jids: Vec<String>, everyone: bool },
+    Seen { chat: String, id: String, who: String },
     Deleted { chat: String, id: String, everyone: bool },
 }
 

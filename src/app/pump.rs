@@ -67,6 +67,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
             }
             hub.show(|screen| screen.call = call);
         }
+        Event::Seen { .. } => {}
         Event::Members { chat, jids, everyone } => inbox.update_untracked(|c| crew(c, &chat, jids, everyone)),
         Event::Edited { chat, id, text } => inbox.update(|c| revise(c, cx, &chat, &id, Revision::Edit(text))),
         Event::Deleted { chat, id, everyone } => inbox.update(|c| revise(c, cx, &chat, &id, if everyone { Revision::Revoke } else { Revision::Forget })),
