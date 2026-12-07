@@ -25,13 +25,14 @@ pub fn read(path: &str) -> Option<(Vec<u8>, u32)> {
         channels = decoded.spec().channels.count();
         let heard = buffer.get_or_insert_with(|| SampleBuffer::new(decoded.capacity() as u64, *decoded.spec()));
         heard.copy_interleaved_ref(decoded);
-        peaks.push(heard.samples().iter().fold(0f32, |top, s| top.max(s.abs())));
+        peaks.push((heard.samples().iter().map(|s| s * s).sum::<f32>() / heard.samples().len().max(1) as f32).sqrt());
         samples += heard.samples().len() as u64;
     }
     let top = peaks.iter().copied().fold(f32::EPSILON, f32::max);
     let bars = (0..BARS).map(|bar| {
         let part = &peaks[bar * peaks.len() / BARS..((bar + 1) * peaks.len() / BARS).max(bar * peaks.len() / BARS + 1).min(peaks.len())];
-        (part.iter().copied().fold(0.0, f32::max) / top * 100.0) as u8
+        (part.iter().sum::<f32>() / part.len() as f32 / top * 100.0) as u8
     });
     (!peaks.is_empty()).then(|| (bars.collect(), (samples / (channels as u64 * u64::from(rate))) as u32))
 }
+

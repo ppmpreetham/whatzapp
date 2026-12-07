@@ -6,13 +6,14 @@ use blenderui::vlist::variable_list;
 use crate::backend::event;
 use crate::backend::poll::Poll;
 use crate::backend::quote::Quote;
-use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, attachment, jump, listen, select, target, visit, voters, zoom, FILE, LINK, OPTION, PLAY, REPLY, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot, kin};
+use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, attachment, jump, listen, scrub, seek, select, target, visit, voters, zoom, FILE, LINK, OPTION, PLAY, REPLY, SEEK, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot, kin};
 
 #[component]
 pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, reply: Signal<Option<Quote>>, edit: Signal<Option<(String, String)>>) {
     let (thread, jid) = inbox.with(|c| c.list.get(chat).map(|c| (c.thread, c.jid.clone())).unzip());
     let open = use_signal(None::<Anchor>);
     let pointing = use_signal(false);
+    let held = use_signal(false);
     let menu = use_signal(None::<Spot>);
     let ballot = use_signal(None::<Poll>);
     let hitting = jid.clone();
@@ -23,6 +24,17 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
     rsx! {
         <div id="feed" class={if pointing.get() { "relative flex-1 min-h-0 cursor-pointer" } else { "relative flex-1 min-h-0" }}
              onClick={move |_, w, _| if menu.with(Option::is_some) { menu.set(None); w.repaint(); }}
+             onPointerUp={move |_, _, _| held.update_untracked(|h| *h = false)}
+             onPointerMove={move |e, w, cx| {
+                 if let (true, Some(thread), Some(at)) = (held.get() && e.buttons & 1 != 0, thread, w.bounds_of("feed")) {
+                     thread.update(cx, |state, cx| {
+                         if let Some(i) = hovered(state) {
+                             let _ = scrub(i, state, e.position.x.0 - at.origin.x);
+                             cx.notify();
+                         }
+                     });
+                 }
+             }}
              onDoubleClick={move |_, w, cx| {
                  let Some(thread) = thread else { return };
                  let state = thread.read(cx);
@@ -39,7 +51,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
                  let text = state.source.get(i).map(|m| plain(&m.text).into()).unwrap_or_default();
                  let anchor = inbox.with(|c| c.list.get(chat).map(|c| anchor(i, state, &c.jid))).flatten();
                  let Some(kin) = inbox.with(|c| c.list.get(chat).map(|c| kin(i, state, &c.jid))).flatten() else { return };
-                 menu.set(Some(Spot { x: e.position.x.0 - at.origin.x, y: e.position.y.0 - at.origin.y, text, anchor, kin }));
+                 menu.set(Some(Spot { x: e.position.x.0 - at.origin.x, y: e.position.y.0 - at.origin.y, text, anchor, kin, bound: (at.size.width, at.size.height) }));
                  w.repaint();
              }}>
             {match thread {
@@ -59,6 +71,12 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
                                 beat.animate(beat.get() + 1.0, vars! { duration: secs, ease: "none" });
                             },
                             REPLY => jump(i, list),
+                            n if (SEEK..=SEEK + 1000).contains(&n) => {
+                                held.update_untracked(|h| *h = true);
+                                if let Some(secs) = seek(i, list, n - SEEK) {
+                                    beat.animate(beat.get() + 1.0, vars! { duration: secs, ease: "none" });
+                                }
+                            }
                             n if n >= OPTION => answer(i, (n - OPTION) as usize, list, jid),
                             n if n >= LINK => visit(i, n - LINK, list),
                             _ => {}

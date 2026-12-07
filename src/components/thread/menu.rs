@@ -5,6 +5,8 @@ use super::dock::Anchor;
 use super::style::{Style, MINE};
 use crate::backend::event;
 
+const WIDTH: f32 = 192.0;
+const ROW: f32 = 36.0;
 const ITEM: &str = "px-3 py-2 text-sm cursor-pointer hover:bg-[color:var(--wz-chip)]";
 
 #[derive(Clone)]
@@ -22,6 +24,7 @@ pub struct Spot {
     pub text: String,
     pub anchor: Option<Anchor>,
     pub kin: Kin,
+    pub bound: (f32, f32),
 }
 
 #[must_use]
@@ -43,6 +46,8 @@ impl Kin {
 pub fn Menu(spot: Spot, menu: Signal<Option<Spot>>, open: Signal<Option<Anchor>>, edit: Signal<Option<(String, String)>>) {
     let (react, text, kin) = (spot.anchor.is_some(), spot.text, spot.kin);
     let (copy, quote, forget, revoke) = (text.clone(), kin.clone(), kin.clone(), kin.clone());
+    let rows = 2 + usize::from(spot.anchor.is_some()) + usize::from(kin.editable) + usize::from(kin.mine);
+    let (left, top) = (spot.x.min(spot.bound.0 - WIDTH).max(0.0), spot.y.min(spot.bound.1 - 8.0 - ROW * rows as f32).max(0.0));
     let shut = move |w: &mut blenderui::Window| {
         menu.set(None);
         w.repaint();
@@ -50,7 +55,7 @@ pub fn Menu(spot: Spot, menu: Signal<Option<Spot>>, open: Signal<Option<Anchor>>
 
     rsx! {
         <div class="absolute inset-0 z-20 pointer-events-none">
-            <div class="absolute w-48 py-1 rounded-lg border bg-[color:var(--wz-surface)] pointer-events-auto" style={format!("left:{}px;top:{}px;border-color:var(--wz-border)", spot.x, spot.y)}>
+            <div class="absolute w-48 py-1 rounded-lg border bg-[color:var(--wz-surface)] pointer-events-auto" style={format!("left:{left}px;top:{top}px;border-color:var(--wz-border)")}>
                 {if react { rsx! { <div class={ITEM} onClick={move |_, w, cx| { if let Some(s) = menu.update_untracked(Option::take) { open.set(s.anchor); } shut(w); cx.stop_propagation(); }}>"React"</div> } } else { rsx! { <div /> } }}
                 <div class={ITEM} onClick={move |_, w, cx| { w.write_clipboard(&copy); shut(w); cx.stop_propagation(); }}>"Copy"</div>
                 {if kin.editable { rsx! { <div class={ITEM} onClick={move |_, w, cx| { edit.set(Some((quote.id.clone(), text.clone()))); w.focus_input("composer"); shut(w); cx.stop_propagation(); }}>"Edit"</div> } } else { rsx! { <div /> } }}

@@ -20,7 +20,7 @@ mod visit;
 pub use clock::label;
 pub use mention::name;
 pub use person::tint;
-pub use audio::{listen, PART as PLAY};
+pub use audio::{listen, scrub, seek, PART as PLAY, SEEK};
 pub use ballot::{answer, voters, Ballot};
 pub use chats::{arrive, revise, ballots, avatar, bump, flags, loaded, older, pin, push, rename, restyle, status, tally, wanted, Chat, Chats};
 pub use dock::{anchor, choose, hover, hovered, Anchor, Dock};

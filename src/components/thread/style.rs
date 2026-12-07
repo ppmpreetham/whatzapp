@@ -191,6 +191,10 @@ impl Style {
         }
     }
 
+    pub(super) fn track(&self, id: u64) -> Option<Rect> {
+        self.links.borrow().get(&id)?.iter().find(|(_, part)| *part == audio::SEEK).map(|(r, _)| *r)
+    }
+
     pub(super) fn strip(&mut self, id: u64) {
         self.pictures.remove(&id);
         self.embeds.remove(&id);
@@ -403,7 +407,7 @@ impl ItemPainter for Style {
         } else if let Some(clip) = self.audios.get(&rec.id) {
             let at = audio::area(Rect::new(bx, by + shift * scale, bw, bh), scale);
             audio::draw(sink, at, clip, scale, ink, quiet, self.accent);
-            hot.push((at, audio::PART));
+            hot.extend(audio::hot(at, scale));
         }
         let marked = self.marks.get(&rec.id).map_or(&[][..], Vec::as_slice);
         let needle = needle::get();
@@ -459,7 +463,7 @@ impl ItemPainter for Style {
             Some(p) if p.full => 3,
             Some(_) => 1,
             None if self.hovered == Some(rec.id) && over(&self.buttons) => 2,
-            None => self.links.borrow().get(&rec.id).and_then(|v| v.iter().find(|(r, _)| inside(r))).map_or(0, |&(_, part)| part),
+            None => self.links.borrow().get(&rec.id).and_then(|v| v.iter().find(|(r, _)| inside(r))).map_or(0, |&(r, part)| if part == audio::SEEK { audio::SEEK + ((x - r.x) / r.w * 1000.0).clamp(0.0, 1000.0) as u32 } else { part }),
         }
     }
 
