@@ -1,11 +1,14 @@
+use std::sync::Arc;
+
 use blenderui::prelude::*;
+use blenderui::Image;
 
 use crate::backend::call::{Act, Call, Filter, Phase, Video};
 use crate::backend::event;
 use crate::hub::Hub;
-use crate::{theme, utils};
+use crate::theme;
 
-const ROUND: &str = "size-12 rounded-full flex items-center justify-center cursor-pointer transition-transform duration-150 active:scale-95";
+const ROUND: &str = "size-11 rounded-full flex items-center justify-center cursor-pointer transition-transform duration-150 active:scale-95";
 
 #[component]
 fn Round(icon: SharedString, tone: SharedString, act: Act) {
@@ -26,9 +29,9 @@ fn status(phase: Phase) -> String {
 }
 
 #[component]
-pub fn Ring(hub: Hub, call: Call) {
-    let Call { peer, phase, muted, video, filter } = call;
-    let name = hub.inbox.with(|c| c.list.iter().find(|c| c.jid == peer).map(|c| c.name.clone())).unwrap_or_else(|| utils::user(&peer).into());
+pub fn Ring(hub: Hub, call: Call, peer_image: Option<Arc<Image>>, own_image: Option<Arc<Image>>) {
+    let Call { peer, phase, muted, video, filter, noise, screen } = call;
+    let name = hub.name(&peer);
     let tone = |lit: bool| SharedString::from(if lit { "bg-[color:var(--wz-accent)]" } else { "bg-[color:var(--wz-chip)]" });
     let icon = |path: &'static str| SharedString::from(path);
 
@@ -44,32 +47,37 @@ pub fn Ring(hub: Hub, call: Call) {
                 }}
             </div>
             <div class="relative flex-1 min-h-0 flex items-center justify-center">
-                {match hub.remote.get() {
-                    Some(image) => rsx! { {img().size_full().image(image)} },
+                {match peer_image {
+                    Some(image) => rsx! { {img().size_full().class("object-contain").image(image)} },
                     None => rsx! { <div /> },
                 }}
-                {match hub.local.get() {
-                    Some(image) => rsx! { <div class="absolute bottom-3 right-3 w-24 h-[72px] rounded-lg overflow-hidden">{img().size_full().image(image)}</div> },
+                {match own_image {
+                    Some(image) => rsx! { <div class="absolute bottom-3 right-3 w-1/4 aspect-[4/3] rounded-lg overflow-hidden">{img().size_full().class("object-contain").image(image)}</div> },
                     None => rsx! { <div /> },
                 }}
             </div>
-            <div class="shrink-0 py-5 flex items-center justify-center gap-4">
+            <div class="shrink-0 py-5 flex items-center justify-center gap-3">
                 {match phase {
-                    Phase::Active(_) => rsx! {
-                        <div class="flex items-center gap-4">
-                            <Round icon={icon(if muted { "public/icons/mic-off.svg" } else { "public/icons/mic.svg" })} tone={tone(muted)} act={Act::Mute} />
-                            <Round icon={icon("public/icons/video.svg")} tone={tone(video != Video::Off)} act={Act::Video} />
+                    Phase::Incoming => rsx! { <Round icon={icon("public/icons/call/answer.svg")} tone={tone(true)} act={Act::Answer} /> },
+                    _ => rsx! {
+                        <div class="flex items-center gap-3">
+                            <Round icon={icon(if muted { "public/icons/call/mute.svg" } else { "public/icons/call/mic.svg" })} tone={tone(!muted)} act={Act::Mute} />
+                            <Round icon={icon("public/icons/call/noise.svg")} tone={tone(noise)} act={Act::Noise} />
+                            <Round icon={icon("public/icons/call/video.svg")} tone={tone(video == Video::On)} act={Act::Video} />
                             {if video == Video::On {
-                                rsx! { <Round icon={icon("public/icons/filter.svg")} tone={tone(filter != Filter::Normal)} act={Act::Filter} /> }
+                                rsx! {
+                                    <div class="flex items-center gap-3">
+                                        <Round icon={icon("public/icons/call/screen.svg")} tone={tone(screen)} act={Act::Screen} />
+                                        <Round icon={icon("public/icons/call/filter.svg")} tone={tone(filter != Filter::Normal)} act={Act::Filter} />
+                                    </div>
+                                }
                             } else {
                                 rsx! { <div /> }
                             }}
                         </div>
                     },
-                    Phase::Incoming => rsx! { <Round icon={icon("public/icons/phone.svg")} tone={SharedString::from("bg-[color:var(--wz-accent)]")} act={Act::Answer} /> },
-                    Phase::Calling => rsx! { <div /> },
                 }}
-                <Round icon={icon("public/icons/close.svg")} tone={SharedString::from("bg-red-500")} act={Act::Hangup} />
+                <Round icon={icon("public/icons/call/hangup.svg")} tone={SharedString::from("bg-red-500")} act={Act::Hangup} />
             </div>
         </div>
     }

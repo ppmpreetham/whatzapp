@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use strum::{FromRepr, IntoStaticStr};
@@ -6,7 +6,26 @@ use strum::{FromRepr, IntoStaticStr};
 use super::event::{emit, Event};
 
 static FILTER: AtomicU8 = AtomicU8::new(0);
+pub static NOISE: Switch = Switch::new(true);
+pub static SCREEN: Switch = Switch::new(false);
 static FRAMES: [Mutex<Option<Picture>>; 2] = [Mutex::new(None), Mutex::new(None)];
+
+pub struct Switch(AtomicBool);
+
+impl Switch {
+    #[must_use]
+    pub const fn new(on: bool) -> Self {
+        Self(AtomicBool::new(on))
+    }
+
+    pub fn get(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    pub fn flip(&self) {
+        self.0.fetch_xor(true, Ordering::Relaxed);
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, FromRepr, IntoStaticStr)]
 #[repr(u8)]
@@ -50,12 +69,14 @@ pub struct Call {
     pub muted: bool,
     pub video: Video,
     pub filter: Filter,
+    pub noise: bool,
+    pub screen: bool,
 }
 
 impl Call {
     #[must_use]
     pub fn new(peer: &str, phase: Phase) -> Self {
-        Self { peer: peer.into(), phase, muted: false, video: Video::Off, filter: Filter::current() }
+        Self { peer: peer.into(), phase, muted: false, video: Video::Off, filter: Filter::current(), noise: NOISE.get(), screen: SCREEN.get() }
     }
 }
 
@@ -95,4 +116,6 @@ pub enum Act {
     Mute,
     Video,
     Filter,
+    Noise,
+    Screen,
 }

@@ -11,7 +11,7 @@ use whatsapp_rust::types::events::Event as Wa;
 use whatsapp_rust::voip::{CallEvent, CallHandle, VideoState, VideoUpgradeToken};
 
 use super::identity::canon;
-use crate::backend::call::{Act, Call, Filter, Phase, Side, Video};
+use crate::backend::call::{Act, Call, Filter, Phase, Side, Video, NOISE, SCREEN};
 use crate::backend::event::{emit, Event};
 
 #[derive(Clone)]
@@ -85,11 +85,11 @@ pub async fn act(client: &Client, act: Act) {
         Act::Hangup => hangup(client).await,
         Act::Mute => mute().await,
         Act::Video => video().await,
-        Act::Filter => {
-            Filter::cycle();
-            REFRESH.notify_one();
-        }
+        Act::Filter => Filter::cycle(),
+        Act::Noise => NOISE.flip(),
+        Act::Screen => SCREEN.flip(),
     }
+    REFRESH.notify_one();
 }
 
 async fn dial(client: &Client, peer: String, video: bool) {
@@ -150,7 +150,6 @@ async fn hangup(client: &Client) {
 async fn mute() {
     let Some(Line::Live(handle)) = line().clone() else { return };
     handle.set_muted(!handle.is_muted()).await.inspect_err(|e| log::warn!("mute failed: {e}")).ok();
-    REFRESH.notify_one();
 }
 
 async fn video() {
@@ -160,27 +159,26 @@ async fn video() {
         handle.stop_video().await
     } else {
         let (source, sink) = video::open();
-        match token {
-            Some(token) => handle.accept_video(token, source, sink).await,
-            None => handle.start_video(source, sink).await,
+        match (token, states(&handle).0) {
+            (Some(token), _) => handle.accept_video(token, source, sink).await,
+            (None, VideoState::Stopped) => handle.resume_video(source, sink).await,
+            (None, _) => handle.start_video(source, sink).await,
         }
     };
     if let Err(e) = result {
         log::error!("video failed: {e}");
     }
-    REFRESH.notify_one();
 }
 
 fn hold(handle: CallHandle, peer: String) {
     *line() = Some(Line::Live(handle.clone()));
     tokio::spawn(async move {
         let Some(mut events) = handle.take_events() else { return };
-        let (mut ticker, mut since) = (tokio::time::interval(Duration::from_secs(1)), None);
+        let (mut ticker, mut since) = (tokio::time::interval(Duration::from_secs(1)), None::<Instant>);
         loop {
             tokio::select! {
                 () = handle.wait_ended() => break,
                 Ok(event) = events.recv() => match event {
-                    CallEvent::MediaConnected => since = Some(Instant::now()),
                     CallEvent::VideoKeyframeNeeded => video::keyframe(),
                     CallEvent::PeerVideoStateChanged { state, upgrade_token, .. } if state.is_upgrade_request() => *asked() = upgrade_token,
                     _ => {}
@@ -188,12 +186,14 @@ fn hold(handle: CallHandle, peer: String) {
                 _ = ticker.tick() => {}
                 () = REFRESH.notified() => {}
             }
-            if let Some(start) = since {
-                if states(&handle).1 != VideoState::Enabled {
-                    Side::Peer.post(None);
-                }
-                show(Call { muted: handle.is_muted(), video: video_of(&handle), ..Call::new(&peer, Phase::Active(start.elapsed().as_secs())) });
+            if handle.media_connected() {
+                since.get_or_insert_with(Instant::now);
             }
+            if states(&handle).1 != VideoState::Enabled {
+                Side::Peer.post(None);
+            }
+            let phase = since.map_or(Phase::Calling, |start| Phase::Active(start.elapsed().as_secs()));
+            show(Call { muted: handle.is_muted(), video: video_of(&handle), ..Call::new(&peer, phase) });
         }
         clear();
     });

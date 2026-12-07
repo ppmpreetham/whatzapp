@@ -49,14 +49,17 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
         Event::Picture(side) => {
             let image = side.take().and_then(|p| Image::from_rgba(p.width, p.height, &p.rgba)).map(Arc::new);
-            match side {
-                Side::Peer => hub.remote.set(image),
-                Side::Own => hub.local.set(image),
-            }
+            hub.show(|screen| match side {
+                Side::Peer => screen.peer = image,
+                Side::Own => screen.own = image,
+            });
         }
         Event::Call(call) => {
             super::phone::sync(hub, cx, call.as_ref());
-            hub.call.set(call);
+            if hub.busy.get() != call.is_some() {
+                hub.busy.set(call.is_some());
+            }
+            hub.show(|screen| screen.call = call);
         }
         Event::Font { file, ok } => crate::fonts::finish(hub, &file, ok),
         Event::LoggedOut => hub.reset(),

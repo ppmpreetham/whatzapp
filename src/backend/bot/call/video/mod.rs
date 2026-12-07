@@ -1,14 +1,16 @@
 mod camera;
 mod codec;
 mod filter;
+mod screen;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use nokhwa::Camera;
 use whatsapp_rust::async_channel::{bounded, Receiver, Sender};
 use whatsapp_rust::voip::VideoFrame;
 
-use crate::backend::call::{Filter, Side};
+use crate::backend::call::{Filter, Picture, Side, SCREEN};
 
 const FPS: u32 = 15;
 
@@ -26,19 +28,36 @@ pub fn open() -> (Receiver<Vec<u8>>, Sender<VideoFrame>) {
     (source, sink)
 }
 
+fn grab(camera: &mut Option<Camera>) -> Option<Picture> {
+    if SCREEN.get() {
+        *camera = None;
+        return screen::frame();
+    }
+    if camera.is_none() {
+        *camera = camera::open(FPS);
+    }
+    camera::frame(camera.as_mut()?)
+}
+
 fn send(tx: &Sender<Vec<u8>>) {
-    let Some(mut camera) = camera::open(FPS) else {
-        log::warn!("call video: no usable camera");
-        return;
-    };
-    let (mut encoder, gap, mut last) = (codec::Encoder::new(FPS), Duration::from_millis(1000 / u64::from(FPS)), Instant::now());
+    let (mut camera, mut encoder, mut size) = (None, None, (0, 0));
+    let (gap, mut last) = (Duration::from_millis(1000 / u64::from(FPS) * 9 / 10), Instant::now());
     while !tx.is_closed() {
-        let Some(mut picture) = camera::frame(&mut camera) else { break };
+        if SCREEN.get() {
+            std::thread::sleep(gap.saturating_sub(last.elapsed()));
+        }
+        let Some(mut picture) = grab(&mut camera) else {
+            std::thread::sleep(gap);
+            continue;
+        };
         if last.elapsed() < gap {
             continue;
         }
         last = Instant::now();
         filter::apply(Filter::current(), &mut picture);
+        if size != (picture.width, picture.height) {
+            (size, encoder) = ((picture.width, picture.height), codec::Encoder::new(FPS));
+        }
         let unit = encoder.as_mut().and_then(|e| e.encode(&picture, KEYFRAME.swap(false, Ordering::Relaxed)));
         Side::Own.post(Some(picture));
         if let Some(unit) = unit {
@@ -51,7 +70,8 @@ fn send(tx: &Sender<Vec<u8>>) {
 fn receive(rx: &Receiver<VideoFrame>) {
     let Some(mut decoder) = codec::Decoder::new() else { return };
     while let Ok(frame) = rx.recv_blocking() {
-        if let Some(picture) = decoder.decode(&frame.data) {
+        if let Some(mut picture) = decoder.decode(&frame.data) {
+            filter::turn(&mut picture, frame.orientation);
             Side::Peer.post(Some(picture));
         }
     }

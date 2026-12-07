@@ -16,6 +16,13 @@ use crate::fonts::{self, Phase};
 use crate::icons;
 use crate::prefs::{self, Embed};
 
+#[derive(Clone, Default)]
+pub struct Screen {
+    pub call: Option<Call>,
+    pub peer: Option<Arc<Image>>,
+    pub own: Option<Arc<Image>>,
+}
+
 #[derive(Clone, Copy)]
 pub struct Hub {
     pub session: Signal<Session>,
@@ -35,10 +42,9 @@ pub struct Hub {
     pub view: Signal<Option<String>>,
     pub upload: Signal<Vec<Attachment>>,
     pub reply: Signal<Option<Quote>>,
-    pub call: Signal<Option<Call>>,
+    pub busy: Signal<bool>,
+    pub screen: Signal<Option<Signal<Screen>>>,
     pub ring: Signal<Option<WindowId>>,
-    pub remote: Signal<Option<Arc<Image>>>,
-    pub local: Signal<Option<Arc<Image>>>,
     pub embed: Signal<Embed>,
     pub prefs: Signal<u32>,
     pub fonts: Signal<HashMap<String, Phase>>,
@@ -47,6 +53,17 @@ pub struct Hub {
 }
 
 impl Hub {
+    pub fn show(self, edit: impl FnOnce(&mut Screen)) {
+        if let Some(screen) = self.screen.get() {
+            screen.update(edit);
+        }
+    }
+
+    #[must_use]
+    pub fn name(self, jid: &str) -> String {
+        self.inbox.with(|c| c.list.iter().find(|c| c.jid == jid).map(|c| c.name.clone())).unwrap_or_else(|| crate::utils::user(jid).into())
+    }
+
     pub fn create() -> Self {
         let selected = use_signal(0usize);
         Self {
@@ -67,10 +84,9 @@ impl Hub {
             view: use_signal(None),
             upload: use_signal(Vec::new()),
             reply: use_signal(None),
-            call: use_signal(None),
+            busy: use_signal(false),
+            screen: use_signal(None),
             ring: use_signal(None),
-            remote: use_signal(None),
-            local: use_signal(None),
             embed: use_signal(prefs::embed()),
             prefs: use_signal(0),
             fonts: use_signal(fonts::phases()),
@@ -101,7 +117,7 @@ impl Hub {
         self.sync.set(None);
         self.me.set(String::new());
         self.burn.set(None);
-        self.call.set(None);
+        self.busy.set(false);
         self.session.set(Session::Starting);
     }
 }

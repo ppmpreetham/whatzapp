@@ -10,6 +10,8 @@ use sonora::config::{EchoCanceller, GainController2, NoiseSuppression};
 use sonora::{AudioProcessing, Config, StreamConfig};
 use whatsapp_rust::async_channel::{bounded, Receiver, Sender};
 
+use crate::backend::call::NOISE;
+
 const RATE: f64 = 16_000.0;
 const FRAME: usize = 960;
 const CHUNK: usize = 160;
@@ -30,11 +32,15 @@ fn run(out: &Sender<Vec<i16>>, heard: &Receiver<Vec<i16>>) {
     }
     let mut down = input.as_ref().map(|(_, rate)| Resampler::new(*rate, RATE));
     let mut up = output.as_ref().map(|(_, rate)| Resampler::new(RATE, *rate));
-    let mut apm = processing();
+    let (mut apm, mut noisy) = (processing(true), true);
     let (mut pending, mut frame) = (Vec::<i16>::new(), Vec::<i16>::with_capacity(FRAME));
     let mut scratch = [0i16; CHUNK];
 
     while !out.is_closed() {
+        if NOISE.get() != noisy {
+            noisy = !noisy;
+            apm.apply_config(config(noisy));
+        }
         while let Ok(chunk) = raw.try_recv() {
             let Some(down) = down.as_mut() else { break };
             pending.extend(down.push(&chunk).into_iter().map(i16::from_sample));
@@ -61,12 +67,15 @@ fn run(out: &Sender<Vec<i16>>, heard: &Receiver<Vec<i16>>) {
     drop((input, output));
 }
 
-fn processing() -> AudioProcessing {
-    let config = Config {
+fn config(noise: bool) -> Config {
+    Config {
         echo_canceller: Some(EchoCanceller::default()),
-        noise_suppression: Some(NoiseSuppression::default()),
+        noise_suppression: noise.then(NoiseSuppression::default),
         gain_controller2: Some(GainController2::default()),
         ..Config::default()
-    };
-    AudioProcessing::builder().config(config).capture_config(StreamConfig::new(16_000, 1)).render_config(StreamConfig::new(16_000, 1)).build()
+    }
+}
+
+fn processing(noise: bool) -> AudioProcessing {
+    AudioProcessing::builder().config(config(noise)).capture_config(StreamConfig::new(16_000, 1)).render_config(StreamConfig::new(16_000, 1)).build()
 }

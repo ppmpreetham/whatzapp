@@ -23,3 +23,19 @@ fn tint(picture: &mut Picture, map: impl Fn([u32; 3]) -> [u32; 3]) {
         pixel[..3].copy_from_slice(&out.map(|v| v.min(255) as u8));
     }
 }
+
+pub fn turn(picture: &mut Picture, quarters: u8) {
+    let (w, h) = (picture.width as usize, picture.height as usize);
+    let pixels = picture.rgba.as_chunks::<4>().0;
+    let mut out = vec![[0u8; 4]; pixels.len()];
+    match quarters & 3 {
+        0 => return,
+        1 => (0..h).for_each(|y| (0..w).for_each(|x| out[(w - 1 - x) * h + y] = pixels[y * w + x])),
+        2 => out.iter_mut().zip(pixels.iter().rev()).for_each(|(o, p)| *o = *p),
+        _ => (0..h).for_each(|y| (0..w).for_each(|x| out[x * h + (h - 1 - y)] = pixels[y * w + x])),
+    }
+    if quarters & 1 == 1 {
+        (picture.width, picture.height) = (picture.height, picture.width);
+    }
+    picture.rgba = out.into_flattened();
+}

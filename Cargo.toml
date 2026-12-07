@@ -34,6 +34,7 @@ log = "0.4.35"
 env_logger = "0.11.12"
 sonora = "0.2"
 openh264 = "0.9"
+xcap = { version = "0.9", default-features = false }
 nokhwa = { version = "0.10.11", default-features = false, features = ["input-native"] }
 
 [profile.dev]
