@@ -1,0 +1,68 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            binary: whatzapp.exe
+          - os: ubuntu-latest
+            name: linux
+            binary: whatzapp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: whatzapp
+      - uses: actions/checkout@v4
+        with:
+          repository: ppmpreetham/BUI
+          path: BUI
+      - uses: ./whatzapp/.github/actions/setup
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: whatzapp
+      - name: build
+        working-directory: whatzapp
+        run: cargo build --release --locked
+      - name: package
+        shell: bash
+        working-directory: whatzapp
+        run: |
+          dir="whatzapp-${{ github.ref_name }}-${{ matrix.name }}"
+          mkdir "$dir"
+          cp -r "target/release/${{ matrix.binary }}" public themes README.md LICENSE "$dir/"
+          if [ "${{ matrix.name }}" = windows ]; then 7z a "$dir.zip" "$dir"; else tar czf "$dir.tar.gz" "$dir"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            whatzapp/whatzapp-*.zip
+            whatzapp/whatzapp-*.tar.gz
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

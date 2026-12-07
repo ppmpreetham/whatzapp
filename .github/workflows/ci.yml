@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: whatzapp
+      - uses: actions/checkout@v4
+        with:
+          repository: ppmpreetham/BUI
+          path: BUI
+      - uses: ./whatzapp/.github/actions/setup
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: whatzapp
+      - name: clippy
+        working-directory: whatzapp
+        run: cargo clippy --locked --all-targets
+      - name: test
+        working-directory: whatzapp
+        run: cargo test --locked
