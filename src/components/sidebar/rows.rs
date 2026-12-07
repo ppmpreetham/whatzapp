@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::time::Instant;
 
 use blenderui::prelude::*;
 use blenderui::vlist::{theme_palette, ItemPainter, Lines, Measurer, PaintSink, Palette, Record, Rect, Rgba, SCROLLBAR_WIDTH};
@@ -20,11 +21,14 @@ const PIN: f32 = 16.0;
 const SMALL: f32 = 12.0;
 const BADGE: f32 = 20.0;
 const SPACE: f32 = 6.0;
+const FADE_MS: f32 = 160.0;
 
 pub struct Rows {
     pal: Palette,
     selected: Signal<usize>,
     pub(super) hovered: Option<u64>,
+    pub(super) left: Option<u64>,
+    pub(super) since: Instant,
     active: Rgba,
     accent: Rgba,
     onaccent: Rgba,
@@ -42,6 +46,8 @@ impl Rows {
             pal,
             selected,
             hovered: None,
+            left: None,
+            since: Instant::now(),
             active: theme::rgba("list.active.background"),
             accent: theme::rgba("primary.background"),
             onaccent: theme::rgba("primary.foreground"),
@@ -52,6 +58,18 @@ impl Rows {
         }
     }
 
+}
+
+impl Rows {
+    fn glow(&self, id: u64) -> Option<f32> {
+        let t = (self.since.elapsed().as_secs_f32() * 1000.0 / FADE_MS).min(1.0);
+        let t = 1.0 - (1.0 - t).powi(3);
+        match (self.hovered == Some(id), self.left == Some(id)) {
+            (true, _) => Some(t),
+            (_, true) => Some(1.0 - t),
+            _ => None,
+        }
+    }
 }
 
 impl Measurer for Rows {
@@ -99,8 +117,8 @@ impl ItemPainter for Rows {
         let card = Rect::new(r.x + INSET, r.y + TOP, r.w - SCROLLBAR_WIDTH - 2.0 * INSET, ROW - 2.0 * TOP);
         if rec.id == self.selected.get() as u64 + 1 {
             sink.round(card, 8.0, self.active);
-        } else if self.hovered == Some(rec.id) {
-            sink.round(card, 8.0, self.hover);
+        } else if let Some(glow) = self.glow(rec.id) {
+            sink.round(card, 8.0, self.hover.opacity(glow));
         }
         let (ax, ay) = (card.x + PAD, card.y + PAD);
         let mut parts = std::str::from_utf8(rec.data).unwrap_or("").split('\0');

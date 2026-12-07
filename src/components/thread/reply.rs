@@ -2,7 +2,7 @@ use blenderui::vlist::{ItemSource, List, PaintSink, Rect, Rgba, VecSource};
 
 use super::embed::clip;
 use super::mention::name;
-use super::person::tint;
+use super::person::legible;
 use super::style::{plain as trimmed, reveal, Style, MINE};
 use crate::backend::kind::Kind;
 use crate::backend::model::ME;
@@ -16,6 +16,7 @@ const NAME: f32 = 16.0;
 const LINE: f32 = 18.0;
 const THUMB: f32 = 40.0;
 const GAP: f32 = 4.0;
+const SPACE: f32 = 4.0;
 
 pub struct Reply {
     id: String,
@@ -32,7 +33,7 @@ pub fn reply(quote: Option<&Quote>) -> Option<Reply> {
 }
 
 fn block(reply: &Reply) -> f32 {
-    2.0 * PAD + NAME + if reply.image.is_empty() { LINE } else { THUMB }
+    2.0 * PAD + NAME + if reply.image.is_empty() { LINE } else { SPACE + THUMB }
 }
 
 pub fn height(reply: &Reply) -> f32 {
@@ -43,18 +44,18 @@ pub fn area(bubble: Rect, inset: f32, reply: &Reply, k: f32) -> Rect {
     Rect::new(bubble.x + inset * k, bubble.y + inset * k, bubble.w - 2.0 * inset * k, block(reply) * k)
 }
 
-pub fn draw(sink: &mut dyn PaintSink, at: Rect, reply: &Reply, k: f32, ink: Rgba, quiet: Rgba) {
+pub fn draw(sink: &mut dyn PaintSink, at: Rect, reply: &Reply, k: f32, (ink, quiet, back): (Rgba, Rgba, Rgba)) {
     let (who, width) = (name(&reply.from), at.w - 2.0 * PAD * k);
     let tag = clip(sink, &who, 13.0 * k, width);
     sink.round(at, 12.0 * k, ink.opacity(0.08));
     for dx in [0.0, 0.4 * k] {
-        sink.text(at.x + PAD * k + dx, at.y + (PAD + NAME / 2.0) * k, &tag, 13.0 * k, tint(&who));
+        sink.text(at.x + PAD * k + dx, at.y + (PAD + NAME / 2.0) * k, &tag, 13.0 * k, legible(&who, back));
     }
     if reply.image.is_empty() {
         let line = clip(sink, &reply.text, 13.0 * k, width);
         sink.text(at.x + PAD * k, at.y + (PAD + NAME + LINE / 2.0) * k, &line, 13.0 * k, quiet);
     } else {
-        sink.image(Rect::new(at.x + PAD * k, at.y + (PAD + NAME) * k, THUMB * k, THUMB * k), &reply.image);
+        sink.image(Rect::new(at.x + PAD * k, at.y + (PAD + NAME + SPACE) * k, THUMB * k, THUMB * k), &reply.image);
     }
 }
 

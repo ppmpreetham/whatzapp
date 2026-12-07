@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use blenderui::prelude::*;
 use blenderui::vlist::{Align, ItemSource, List, ListState, Message, Options, VecSource};
 
@@ -33,8 +35,15 @@ pub fn reveal(list: &mut List<VecSource, Rows>, chat: usize) {
     }
 }
 
-pub fn hover(list: &mut List<VecSource, Rows>, item: Option<usize>) {
-    list.style.hovered = item.and_then(|i| list.source.get(i)).map(|m| m.id);
+pub fn hover(list: &mut List<VecSource, Rows>, item: Option<usize>) -> bool {
+    let next = item.and_then(|i| list.source.get(i)).map(|m| m.id);
+    let changed = next != list.style.hovered;
+    if changed {
+        list.style.left = list.style.hovered;
+        list.style.hovered = next;
+        list.style.since = Instant::now();
+    }
+    changed
 }
 
 #[must_use]

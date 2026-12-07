@@ -341,7 +341,7 @@ impl ItemPainter for Style {
         let mut hot = Vec::new();
         if let Some(r) = self.replies.get(&rec.id) {
             let at = reply::area(Rect::new(bx, by, bw, bh), INSET, r, scale);
-            reply::draw(sink, at, r, scale, ink, quiet);
+            reply::draw(sink, at, r, scale, (ink, quiet, base));
             hot.push((at, reply::PART));
         }
         if let (Some(who), true, true) = (self.names.get(&rec.id), d[TAIL_AT] != 0, prefs::PEOPLE.get()) {

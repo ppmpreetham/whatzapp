@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use blenderui::motion::{use_motion_value, MotionValue};
 use blenderui::prelude::*;
-use blenderui::{Image, WindowId};
+use blenderui::{vars, Image, WindowId};
 
 use crate::backend::attachment::Attachment;
 use crate::backend::call::Call;
@@ -53,6 +53,11 @@ pub struct Hub {
 }
 
 impl Hub {
+    pub fn pulse(self) {
+        self.burst.set(0.0);
+        self.burst.animate(1.0, vars! { duration: 0.3, ease: "none" });
+    }
+
     pub fn show(self, edit: impl FnOnce(&mut Screen)) {
         if let Some(screen) = self.screen.get() {
             screen.update(edit);

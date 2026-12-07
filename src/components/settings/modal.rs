@@ -18,7 +18,7 @@ pub fn Settings(hub: Hub) {
                 <div class="w-48 shrink-0 flex flex-col gap-1 p-3 border-r bg-[color:var(--wz-surface)]" style="border-color:var(--wz-border)">
                     <div class="px-2 pb-2 text-xs text-[color:var(--wz-muted)]">"Options"</div>
                     {for (at, name) in TABS.into_iter().enumerate() {
-                        <div class={if tab.get() == at { "px-2 py-1.5 rounded-md text-sm cursor-pointer bg-[color:var(--wz-chip)]" } else { "px-2 py-1.5 rounded-md text-sm cursor-pointer" }} onClick={move |_, _, _| tab.set(at)}>{name}</div>
+                        <div class={if tab.get() == at { "px-2 py-1.5 rounded-md text-sm cursor-pointer transition-[background-color] duration-150 bg-[color:var(--wz-chip)]" } else { "px-2 py-1.5 rounded-md text-sm cursor-pointer transition-[background-color] duration-150 hover:bg-[color:var(--wz-chip)]" }} onClick={move |_, _, _| tab.set(at)}>{name}</div>
                     }}
                 </div>
                 <div class="flex-1 min-w-0 flex flex-col">

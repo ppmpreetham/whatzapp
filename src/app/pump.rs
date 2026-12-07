@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use blenderui::{vars, Image, UiSender};
+use blenderui::{Image, UiSender};
 
 use crate::backend::call::Side;
 use crate::backend::event::{self, Event};
@@ -92,7 +92,6 @@ fn settle(hub: Hub, cx: &mut blenderui::App, messages: bool) {
         hub.found.set(view);
     }
     if messages {
-        hub.burst.set(0.0);
-        hub.burst.animate(1.0, vars! { duration: 0.3, ease: "none" });
+        hub.pulse();
     }
 }
