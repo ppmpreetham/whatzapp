@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use blenderui::{vars, Image, UiSender};
 
-use crate::backend::attachment::Attachment;
 use crate::backend::call::Side;
 use crate::backend::event::{self, Event};
 use crate::backend::init;
@@ -37,7 +36,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Unread(chat) => unread(hub, cx, &chat),
         Event::Me(path) => hub.me.set(path),
         Event::Votes { chat, id, votes } => inbox.update(|c| ballots(c, cx, &chat, &id, votes)),
-        Event::Picked(path) => hub.upload.update(|files| files.push(Attachment::open(path))),
+        Event::Picked(file) => hub.upload.update(|files| files.push(file)),
         Event::Pack { id, ok } => crate::icons::finish(hub, cx, &id, ok),
         Event::Tally { chat, id, counts } => inbox.update(|c| tally(c, cx, &chat, &id, counts)),
         Event::Vote { .. } | Event::Reaction { .. } => {}

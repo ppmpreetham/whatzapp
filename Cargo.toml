@@ -37,6 +37,7 @@ openh264 = "0.9"
 xcap = { version = "0.9", default-features = false }
 nokhwa = { version = "0.10.11", default-features = false, features = ["input-native"] }
 arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
+hayro = { version = "0.9.0", features = ["embed-fonts"] }
 
 [profile.dev]
 debug = "line-tables-only"

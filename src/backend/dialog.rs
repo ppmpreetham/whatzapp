@@ -1,4 +1,4 @@
-use super::event::{emit, Event};
+use super::attachment::Attachment;
 use super::kind::Kind;
 
 pub fn pick(kind: Kind) {
@@ -9,7 +9,7 @@ pub fn pick(kind: Kind) {
             _ => rfd::FileDialog::new(),
         };
         if let Some(file) = dialog.pick_file() {
-            emit(Event::Picked(file.to_string_lossy().into_owned()));
+            Attachment::offer(file.to_string_lossy().into_owned());
         }
     });
 }

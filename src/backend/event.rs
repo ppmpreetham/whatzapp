@@ -2,6 +2,7 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
+use super::attachment::Attachment;
 use super::call::{Act, Call, Side};
 use super::model::{Row, State};
 use super::quote::Quote;
@@ -27,7 +28,7 @@ pub enum Event {
     Sync(u32),
     Older { chat: String, rows: Vec<Row>, loaded: usize },
     Backfilled(String),
-    Picked(String),
+    Picked(Attachment),
     Pack { id: String, ok: bool },
     Vote { chat: String, poll: String, voter: String, ts: u64, payload: Vec<u8>, iv: Vec<u8> },
     Votes { chat: String, id: String, votes: Vec<Vec<String>> },

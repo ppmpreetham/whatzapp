@@ -29,7 +29,8 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
     let kind = if ext.is_empty() { "File".to_string() } else { format!("{ext} file") };
     let kind = if mime == "application/octet-stream" { kind } else { format!("{kind} \u{00B7} {mime}") };
     let details = format!("{} \u{00B7} Modified {}", utils::size(file.size), label(file.modified, since_epoch().as_secs()));
-    let tiles: Vec<(usize, String, String, String)> = files.iter().enumerate().map(|(i, f)| (i, f.path.clone(), utils::mime(&f.name), icons::path(&f.name))).collect();
+    let (shown, seen) = file.view();
+    let tiles: Vec<(usize, String, String, String)> = files.iter().enumerate().map(|(i, f)| { let (path, mime) = f.view(); (i, path, mime, icons::path(&f.name)) }).collect();
 
     rsx! {
         <div class="absolute inset-0 z-30 flex flex-col bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style={theme::vars()}>
@@ -39,8 +40,8 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
                 <div class="size-9" />
             </div>
             <div class="flex-1 min-h-0 flex items-center justify-center">
-                {if utils::visual(&mime) {
-                    rsx! { <Sight path={SharedString::from(file.path.clone())} mime={SharedString::from(mime.clone())} icon={SharedString::default()} class={SharedString::from("size-full p-6 object-contain")} still={false} /> }
+                {if utils::visual(&seen) {
+                    rsx! { <Sight path={SharedString::from(shown)} mime={SharedString::from(seen)} icon={SharedString::default()} class={SharedString::from("size-full p-6 object-contain")} still={false} /> }
                 } else {
                     rsx! {
                     <div class="select-none w-[360px] max-w-full px-6 py-10 flex flex-col items-center gap-1 rounded-2xl bg-[color:var(--wz-surface)]">

@@ -12,6 +12,7 @@ pub mod kind;
 pub mod media;
 pub mod model;
 pub mod paste;
+mod pdf;
 pub mod poll;
 pub mod quote;
 pub mod session;
