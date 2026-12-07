@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use blenderui::motion::{use_motion_value, MotionValue};
 use blenderui::prelude::*;
+use blenderui::shell::Tray;
 use blenderui::{vars, Image, WindowId};
 
 use crate::backend::attachment::Attachment;
@@ -44,6 +45,7 @@ pub struct Hub {
     pub reply: Signal<Option<Quote>>,
     pub edit: Signal<Option<(String, String)>>,
     pub busy: Signal<bool>,
+    pub tray: Signal<Option<Tray>>,
     pub screen: Signal<Option<Signal<Screen>>>,
     pub ring: Signal<Option<WindowId>>,
     pub embed: Signal<Embed>,
@@ -92,6 +94,7 @@ impl Hub {
             reply: use_signal(None),
             edit: use_signal(None),
             busy: use_signal(false),
+            tray: use_signal(None),
             screen: use_signal(None),
             ring: use_signal(None),
             embed: use_signal(prefs::embed()),

@@ -6,6 +6,7 @@ mod overlay;
 mod pairing;
 mod phone;
 mod pump;
+mod shell;
 
 use blenderui::prelude::*;
 use blenderui::UiSender;

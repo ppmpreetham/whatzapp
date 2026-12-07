@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use blenderui::{Image, UiSender};
 
-use crate::backend::call::Side;
+use super::shell::alert;
+use crate::backend::call::{Call, Phase, Side};
 use crate::backend::event::{self, Event};
 use crate::backend::init;
 use crate::backend::session::Session;
@@ -12,7 +13,10 @@ use crate::hub::Hub;
 
 pub fn start(ui: UiSender, hub: Hub) {
     let Some(mut events) = init::start() else { return };
-    ui.send(move |cx| super::phone::watch(cx, hub));
+    ui.send(move |cx| {
+        super::phone::watch(cx, hub);
+        super::shell::start(cx, hub);
+    });
     std::thread::spawn(move || {
         while let Some(first) = events.blocking_recv() {
             let batch: Vec<Event> = std::iter::once(first).chain(std::iter::from_fn(|| events.try_recv().ok())).collect();
@@ -54,6 +58,9 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
             });
         }
         Event::Call(call) => {
+            if let Some(Call { phase: Phase::Incoming, peer, .. }) = &call {
+                alert(&hub.name(peer), "Incoming call");
+            }
             super::phone::sync(hub, cx, call.as_ref());
             if hub.busy.get() != call.is_some() {
                 hub.busy.set(call.is_some());
@@ -72,6 +79,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
 
 fn unread(hub: Hub, cx: &mut blenderui::App, chat: &str) {
     hub.inbox.update(|c| bump(c, cx, chat));
+    hub.inbox.with(|c| c.list.iter().find(|c| c.jid == chat && !c.muted).map(|c| alert(&c.name, &if c.by.is_empty() { c.last.to_string() } else { format!("{}: {}", c.by, c.last) })));
     if hub.inbox.with(|c| c.list.get(hub.selected.get()).is_some_and(|c| c.jid == chat)) {
         event::read(chat);
     }
