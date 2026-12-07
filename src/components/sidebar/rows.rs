@@ -5,7 +5,7 @@ use blenderui::prelude::*;
 use blenderui::vlist::{theme_palette, ItemPainter, Lines, Measurer, PaintSink, Palette, Record, Rect, Rgba, SCROLLBAR_WIDTH};
 
 use crate::components::face;
-use crate::theme;
+use crate::{prefs, theme};
 
 // for testing rn, maybe will standardize later.
 const ROW: f32 = 76.0;
@@ -28,6 +28,8 @@ pub struct Rows {
     selected: Signal<usize>,
     pub(super) hovered: Option<u64>,
     pub(super) left: Option<u64>,
+    pub(super) row: Option<usize>,
+    pub(super) from: Option<usize>,
     pub(super) since: Instant,
     active: Rgba,
     accent: Rgba,
@@ -47,6 +49,8 @@ impl Rows {
             selected,
             hovered: None,
             left: None,
+            row: None,
+            from: None,
             since: Instant::now(),
             active: theme::rgba("list.active.background"),
             accent: theme::rgba("primary.background"),
@@ -61,12 +65,13 @@ impl Rows {
 }
 
 impl Rows {
-    fn glow(&self, id: u64) -> Option<f32> {
+    fn glow(&self, id: u64) -> Option<(f32, f32)> {
         let t = (self.since.elapsed().as_secs_f32() * 1000.0 / FADE_MS).min(1.0);
         let t = 1.0 - (1.0 - t).powi(3);
-        match (self.hovered == Some(id), self.left == Some(id)) {
-            (true, _) => Some(t),
-            (_, true) => Some(1.0 - t),
+        let glide = prefs::GLIDE.get().then_some(()).and(self.from).zip(self.row);
+        match (self.hovered == Some(id), self.left == Some(id) && glide.is_none()) {
+            (true, _) => Some(glide.map_or((t, 0.0), |(from, row)| (1.0, (from as f32 - row as f32) * ROW * (1.0 - t)))),
+            (_, true) => Some((1.0 - t, 0.0)),
             _ => None,
         }
     }
@@ -117,8 +122,8 @@ impl ItemPainter for Rows {
         let card = Rect::new(r.x + INSET, r.y + TOP, r.w - SCROLLBAR_WIDTH - 2.0 * INSET, ROW - 2.0 * TOP);
         if rec.id == self.selected.get() as u64 + 1 {
             sink.round(card, 8.0, self.active);
-        } else if let Some(glow) = self.glow(rec.id) {
-            sink.round(card, 8.0, self.hover.opacity(glow));
+        } else if let Some((glow, lift)) = self.glow(rec.id) {
+            sink.round(Rect::new(card.x, card.y + lift, card.w, card.h), 8.0, self.hover.opacity(glow));
         }
         let (ax, ay) = (card.x + PAD, card.y + PAD);
         let mut parts = std::str::from_utf8(rec.data).unwrap_or("").split('\0');

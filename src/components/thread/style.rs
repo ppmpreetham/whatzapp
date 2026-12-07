@@ -40,6 +40,8 @@ pub(super) const SMALL: f32 = 11.0;
 const BUBBLE: f32 = 280.0;
 const CHIP: f32 = 22.0;
 const CHIP_GAP: f32 = 4.0;
+const CHIP_LIFT: f32 = 9.0;
+const CHIP_EDGE: f32 = 10.0;
 const EDGE: f32 = 6.0;
 const PIN: f32 = 16.0;
 const QUIET: f32 = 0.75;
@@ -220,24 +222,25 @@ impl Style {
     }
 
     fn below(&self, rec: &Record<'_>) -> f32 {
-        if self.reactions.get(&rec.id).is_some_and(|r| !r.is_empty()) { CHIP + CHIP_GAP } else { 0.0 }
+        if self.reactions.get(&rec.id).is_some_and(|r| !r.is_empty()) { CHIP - CHIP_LIFT + CHIP_GAP } else { 0.0 }
     }
 
     fn chips(&self, sink: &mut dyn PaintSink, rec: &Record<'_>, from: f32, top: f32, mine: bool, span: f32) {
         let Some(counts) = self.reactions.get(&rec.id) else { return };
-        let labels: Vec<(String, f32)> = counts
+        let labels: Vec<(String, f32, f32)> = counts
             .iter()
             .map(|(emoji, n)| {
                 let label = if *n > 1 { format!("{emoji} {n}") } else { emoji.clone() };
-                let width = sink.text_width(&label, SMALL + 2.0) + 16.0;
-                (label, width)
+                let text = sink.text_width(&label, SMALL + 2.0);
+                (label, text, (text + 12.0).max(CHIP))
             })
             .collect();
-        let total = labels.iter().map(|(_, w)| w + CHIP_GAP).sum::<f32>() - CHIP_GAP;
-        let mut x = if mine { from + span - total } else { from };
-        for (label, w) in &labels {
+        let total = labels.iter().map(|(_, _, w)| w + CHIP_GAP).sum::<f32>() - CHIP_GAP;
+        let mut x = if mine { from + span - total - CHIP_EDGE } else { from + CHIP_EDGE };
+        for (label, text, w) in &labels {
             sink.round(Rect::new(x, top, *w, CHIP), CHIP / 2.0, self.theirs);
-            sink.text(x + 8.0, top + CHIP / 2.0, label, SMALL + 2.0, self.ink);
+            sink.ring(Rect::new(x, top, *w, CHIP), CHIP / 2.0, self.pal.back, 2.0);
+            sink.text(x + (w - text) / 2.0, top + CHIP / 2.0, label, SMALL + 2.0, self.ink);
             x += w + CHIP_GAP;
         }
     }
@@ -406,7 +409,7 @@ impl ItemPainter for Style {
             };
             ticks(sink, end, last, count, tick);
         }
-        self.chips(sink, rec, bx, by + bh + CHIP_GAP, mine, bw);
+        self.chips(sink, rec, bx, by + bh - CHIP_LIFT, mine, bw);
         if self.hovered == Some(rec.id) {
             let aside = EDGE + if d[PIN_AT] != 0 { PIN + EDGE } else { 0.0 };
             let at = Rect::new(if mine { bx - BUTTON - aside } else { bx + bw + aside }, last - BUTTON / 2.0, BUTTON, BUTTON);

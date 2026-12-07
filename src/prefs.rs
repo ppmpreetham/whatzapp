@@ -59,6 +59,7 @@ flags! {
     LINKS: "links", "Show link previews", "Show a card with a link's title and picture when its message has one.", true, None;
     OTHERS: "others", "Show previews for links I didn't send", "Also show cards for links other people sent you.", true, Some(&LINKS);
     PEOPLE: "people", "Show people beside group messages", "Put a small picture or initial beside each person's messages in group chats.", true, None;
+    GLIDE: "glide", "Glide the hover highlight", "Slide one highlight from chat to chat instead of fading each one.", false, None;
     SENDER: "sender", "Show who sent a group's last message", "Put the sender's name before the preview in the chat list.", true, None;
 }
 

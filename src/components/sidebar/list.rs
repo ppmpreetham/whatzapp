@@ -40,6 +40,8 @@ pub fn hover(list: &mut List<VecSource, Rows>, item: Option<usize>) -> bool {
     let changed = next != list.style.hovered;
     if changed {
         list.style.left = list.style.hovered;
+        list.style.from = list.style.row;
+        list.style.row = item.filter(|_| next.is_some());
         list.style.hovered = next;
         list.style.since = Instant::now();
     }
