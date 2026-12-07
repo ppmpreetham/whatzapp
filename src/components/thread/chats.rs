@@ -10,7 +10,7 @@ use super::style::plain;
 use super::rows::{append, revised, Revision, balloted, mark, new_thread, prepend, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::event;
-use crate::backend::model::{Row, State, ME};
+use crate::backend::model::{Row, State, EVERYONE, ME};
 use crate::storage::avatars;
 use crate::utils;
 use crate::components::sidebar::{self, Card, Sidebar};
@@ -208,6 +208,19 @@ pub fn arrive(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, path: String
             arrived(state, record, path);
             cx.notify();
         });
+    }
+}
+
+pub fn crew(chats: &mut Chats, jid: &str, members: Vec<String>, everyone: bool) {
+    let Some(chat) = chats.get_mut(jid) else { return };
+    for member in members.into_iter().filter(|m| utils::user(m) != ME) {
+        let name = mention::name(&member);
+        chat.people.entry(member).or_insert(name);
+    }
+    if everyone {
+        chat.people.insert(EVERYONE.into(), EVERYONE.into());
+    } else {
+        chat.people.remove(EVERYONE);
     }
 }
 

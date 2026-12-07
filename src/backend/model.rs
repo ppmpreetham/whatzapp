@@ -18,6 +18,7 @@ pub enum State {
 }
 
 pub const DELETED: &str = "This message was deleted";
+pub const EVERYONE: &str = "all";
 
 #[derive(Default)]
 pub struct Row {

@@ -15,7 +15,6 @@ pub type People = BTreeMap<String, String>;
 
 #[derive(Clone)]
 pub struct Mark {
-    pub text: String,
     pub at: (f32, f32),
     pub size: (f32, f32),
     pub settled: bool,
@@ -100,7 +99,9 @@ pub fn tagged(text: &str, who: &People) -> (String, Vec<String>) {
         out.push_str(&text[at..range.start]);
         out.push('@');
         out.push_str(utils::user(jid));
-        jids.push(jid.to_string());
+        if !jids.iter().any(|seen| seen == jid) {
+            jids.push(jid.to_string());
+        }
         at = range.end + usize::from(text[range.end..].starts_with("  "));
     }
     out.push_str(&text[at..]);
@@ -108,11 +109,14 @@ pub fn tagged(text: &str, who: &People) -> (String, Vec<String>) {
 }
 
 pub fn dress(w: &mut blenderui::Window, text: &str, who: &People) -> Marks {
-    let origin = w.bounds_of("composer").map(|b| (b.origin.x, b.origin.y));
-    let items: Vec<Mark> = origin.into_iter().flat_map(|(ox, oy)| marks(text, who).into_iter().filter_map(move |(r, settled)| Some((r, settled, ox, oy)))).filter_map(|(r, settled, ox, oy)| {
-        let ((x, y, h), (end, ey, _)) = (w.text_position("composer", r.start)?, w.text_position("composer", r.end)?);
-        ((y - ey).abs() < 1.0).then(|| Mark { text: text[r].to_string(), at: (x - ox, y - oy), size: (end - x, h), settled })
-    }).collect();
+    let Some((ox, oy)) = w.bounds_of("composer").map(|b| (b.origin.x, b.origin.y)) else { return Marks::default() };
+    let items = marks(text, who)
+        .into_iter()
+        .filter_map(|(r, settled)| {
+            let ((x, y, h), (end, ey, _)) = (w.text_position("composer", r.start)?, w.text_position("composer", r.end)?);
+            ((y - ey).abs() < 1.0).then_some(Mark { at: (x - ox, y - oy), size: (end - x, h), settled })
+        })
+        .collect();
     Marks { text: text.into(), items }
 }
 

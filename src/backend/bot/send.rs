@@ -7,7 +7,7 @@ use whatsapp_rust::prelude::*;
 use super::react::apply;
 use super::receipts::status;
 use crate::backend::event::{emit, since_epoch, Event};
-use crate::backend::model::{Row, State, ME};
+use crate::backend::model::{Row, State, EVERYONE, ME};
 use crate::backend::quote::Quote;
 use crate::storage::messages::{self, PAGE};
 
@@ -25,8 +25,10 @@ fn context(client: &Client, quote: &Quote) -> wa::ContextInfo {
 pub async fn deliver(client: &Client, chat: String, text: String, id: String, quote: Option<Quote>, mentions: Vec<String>) {
     log::info!("sending to {chat}");
     let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return log::error!("send: bad jid {chat} or id {id}") };
+    let everyone = mentions.iter().any(|m| m == EVERYONE);
     let tagged = quote.as_ref().map(|q| context(client, q)).or_else(|| (!mentions.is_empty()).then(wa::ContextInfo::default)).map(|mut ctx| {
-        ctx.mentioned_jid = mentions;
+        ctx.mentioned_jid = mentions.into_iter().filter(|m| m != EVERYONE).collect();
+        ctx.non_jid_mentions = everyone.then_some(1);
         ctx
     });
     let request = SendRequest::new(&to, tagged.map_or_else(|| wa::Message::text(text.as_str()), |ctx| wa::Message::text_with_context(text.as_str(), ctx))).with_options(SendOptions::default().with_message_id(message_id));

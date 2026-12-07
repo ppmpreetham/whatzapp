@@ -9,6 +9,7 @@ pub fn selection(ui: &UiSender, hub: Hub) {
     hub.find.clear();
     if let Some(jid) = hub.inbox.update_untracked(|c| c.list.get(at).map(|c| c.jid.clone())) {
         event::read(&jid);
+        event::members(&jid);
     }
     ui.send(move |cx| {
         if let Some(rows) = hub.shown() {

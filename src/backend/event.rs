@@ -36,6 +36,7 @@ pub enum Event {
     Call(Option<Call>),
     Picture(Side),
     Edited { chat: String, id: String, text: String },
+    Members { chat: String, jids: Vec<String>, everyone: bool },
     Deleted { chat: String, id: String, everyone: bool },
 }
 
@@ -49,6 +50,7 @@ pub enum Outgoing {
     File { chat: String, path: String, caption: String, id: String },
     Call(Act),
     Edit { chat: String, id: String, text: String },
+    Members(String),
     Delete { chat: String, id: String, everyone: bool },
 }
 
@@ -72,6 +74,10 @@ pub fn send(chat: &str, text: &str, quote: Option<Quote>, mentions: Vec<String>)
     let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::Pending, quote: quote.clone(), ..Row::default() };
     emit(Event::Message { chat: chat.into(), name: String::new(), row });
     queue(Outgoing::Text { chat: chat.into(), text: text.into(), id, quote, mentions });
+}
+
+pub fn members(chat: &str) {
+    queue(Outgoing::Members(chat.into()));
 }
 
 pub fn edit(chat: &str, id: &str, text: &str) {
