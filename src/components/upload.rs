@@ -29,8 +29,8 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
     let kind = if ext.is_empty() { "File".to_string() } else { format!("{ext} file") };
     let kind = if mime == "application/octet-stream" { kind } else { format!("{kind} \u{00B7} {mime}") };
     let details = format!("{} \u{00B7} Modified {}", utils::size(file.size), label(file.modified, since_epoch().as_secs()));
-    let (shown, seen) = file.view();
-    let tiles: Vec<(usize, String, String, String)> = files.iter().enumerate().map(|(i, f)| { let (path, mime) = f.view(); (i, path, mime, icons::path(&f.name)) }).collect();
+    let (shown, seen) = file.view.clone();
+    let tiles: Vec<(usize, String, String, String)> = files.iter().enumerate().map(|(i, f)| { let (path, mime) = f.view.clone(); (i, path, mime, icons::path(&f.name)) }).collect();
 
     rsx! {
         <div class="absolute inset-0 z-30 flex flex-col bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style={theme::vars()}>

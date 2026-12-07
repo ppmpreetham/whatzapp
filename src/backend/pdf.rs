@@ -8,6 +8,10 @@ use hayro::{render, PixmapSettings, RenderCache, RenderSettings};
 const WIDTH: f32 = 640.0;
 
 pub fn shot(path: &str, out: &Path) -> Option<()> {
+    std::panic::catch_unwind(|| render_first(path, out)).ok().flatten()
+}
+
+fn render_first(path: &str, out: &Path) -> Option<()> {
     let pdf = Pdf::new(std::fs::read(path).ok()?).ok()?;
     let page = pdf.pages().iter().next()?;
     let scale = WIDTH / page.render_dimensions().0;
