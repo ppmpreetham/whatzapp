@@ -2,8 +2,9 @@ use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, List, VecSource};
 
 use super::dock::Anchor;
-use super::style::{Style, MINE};
+use super::style::{plain, Style, MINE};
 use crate::backend::event;
+use crate::backend::model::DELETED;
 
 const WIDTH: f32 = 192.0;
 const ROW: f32 = 36.0;
@@ -13,7 +14,7 @@ const ITEM: &str = "px-3 py-2 text-sm cursor-pointer hover:bg-[color:var(--wz-ch
 pub struct Kin {
     chat: String,
     id: String,
-    mine: bool,
+    revocable: bool,
     editable: bool,
 }
 
@@ -32,8 +33,8 @@ pub fn kin(i: usize, list: &List<VecSource, Style>, chat: &str) -> Option<Kin> {
     let (message, record) = (list.source.get(i)?, list.source.id_at(i)?);
     let style = &list.style;
     let rich = style.pictures.contains_key(&record) || style.documents.contains_key(&record) || style.audios.contains_key(&record) || style.polls.contains_key(&record);
-    let mine = message.sender == MINE;
-    Some(Kin { chat: chat.into(), id: style.keys.get(&record)?.clone(), mine, editable: mine && !rich && !message.text.is_empty() })
+    let live = message.sender == MINE && plain(&message.text) != DELETED;
+    Some(Kin { chat: chat.into(), id: style.keys.get(&record)?.clone(), revocable: live, editable: live && !rich && !message.text.is_empty() })
 }
 
 impl Kin {
@@ -46,7 +47,7 @@ impl Kin {
 pub fn Menu(spot: Spot, menu: Signal<Option<Spot>>, open: Signal<Option<Anchor>>, edit: Signal<Option<(String, String)>>) {
     let (react, text, kin) = (spot.anchor.is_some(), spot.text, spot.kin);
     let (copy, quote, forget, revoke) = (text.clone(), kin.clone(), kin.clone(), kin.clone());
-    let rows = 2 + usize::from(spot.anchor.is_some()) + usize::from(kin.editable) + usize::from(kin.mine);
+    let rows = 2 + usize::from(spot.anchor.is_some()) + usize::from(kin.editable) + usize::from(kin.revocable);
     let (left, top) = (spot.x.min(spot.bound.0 - WIDTH).max(0.0), spot.y.min(spot.bound.1 - 8.0 - ROW * rows as f32).max(0.0));
     let shut = move |w: &mut blenderui::Window| {
         menu.set(None);
@@ -60,7 +61,7 @@ pub fn Menu(spot: Spot, menu: Signal<Option<Spot>>, open: Signal<Option<Anchor>>
                 <div class={ITEM} onClick={move |_, w, cx| { w.write_clipboard(&copy); shut(w); cx.stop_propagation(); }}>"Copy"</div>
                 {if kin.editable { rsx! { <div class={ITEM} onClick={move |_, w, cx| { edit.set(Some((quote.id.clone(), text.clone()))); w.focus_input("composer"); shut(w); cx.stop_propagation(); }}>"Edit"</div> } } else { rsx! { <div /> } }}
                 <div class={ITEM} onClick={move |_, w, cx| { forget.delete(false); shut(w); cx.stop_propagation(); }}>"Delete for me"</div>
-                {if kin.mine { rsx! { <div class={ITEM} onClick={move |_, w, cx| { revoke.delete(true); shut(w); cx.stop_propagation(); }}>"Delete for everyone"</div> } } else { rsx! { <div /> } }}
+                {if kin.revocable { rsx! { <div class={ITEM} onClick={move |_, w, cx| { revoke.delete(true); shut(w); cx.stop_propagation(); }}>"Delete for everyone"</div> } } else { rsx! { <div /> } }}
             </div>
         </div>
     }
