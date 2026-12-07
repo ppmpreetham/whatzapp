@@ -13,6 +13,20 @@ const ROW: f32 = 36.0;
 
 pub type People = BTreeMap<String, String>;
 
+#[derive(Clone)]
+pub struct Mark {
+    pub text: String,
+    pub at: (f32, f32),
+    pub size: (f32, f32),
+    pub settled: bool,
+}
+
+#[derive(Clone, Default)]
+pub struct Marks {
+    pub text: String,
+    pub items: Vec<Mark>,
+}
+
 struct Entry {
     glyph: Option<&'static str>,
     name: String,
@@ -89,14 +103,42 @@ pub fn tagged(text: &str, who: &People) -> (String, Vec<String>) {
     (out, jids)
 }
 
+pub fn dress(w: &mut blenderui::Window, text: &str, who: &People) -> Marks {
+    let origin = w.bounds_of("composer").map(|b| (b.origin.x, b.origin.y));
+    let items: Vec<Mark> = origin.into_iter().flat_map(|(ox, oy)| marks(text, who).into_iter().filter_map(move |(r, settled)| Some((r, settled, ox, oy)))).filter_map(|(r, settled, ox, oy)| {
+        let ((x, y, h), (end, ey, _)) = (w.text_position("composer", r.start)?, w.text_position("composer", r.end)?);
+        ((y - ey).abs() < 1.0).then(|| Mark { text: text[r].to_string(), at: (x - ox, y - oy), size: (end - x, h), settled })
+    }).collect();
+    Marks { text: text.into(), items }
+}
+
+pub fn hop(w: &mut blenderui::Window, draft: Signal<String>, who: &People, key: &str) -> bool {
+    let Some(caret) = w.caret("composer") else { return false };
+    let key = key.to_ascii_lowercase();
+    let text = draft.get();
+    let found = named(&text, who).into_iter().map(|(r, _)| r).find(|r| if key.ends_with("left") || key.ends_with("backspace") { r.start < caret && caret <= r.end } else { r.start <= caret && caret < r.end });
+    let Some(range) = found else { return false };
+    match key.as_str() {
+        k if k.ends_with("left") => w.set_caret("composer", range.start),
+        k if k.ends_with("right") => w.set_caret("composer", range.end),
+        k if k.ends_with("backspace") || k.ends_with("delete") => {
+            w.replace_text("composer", range.start, range.end, "");
+            draft.update(|d| d.replace_range(range, ""));
+        }
+        _ => return false,
+    }
+    true
+}
+
 pub fn open(text: &str, who: &People) -> bool {
     suggest(text, who).is_some()
 }
 
-pub fn commit(w: &mut blenderui::Window, draft: Signal<String>, nth: usize, who: &People, end: usize) -> bool {
+pub fn commit(w: &mut blenderui::Window, draft: Signal<String>, list: Shortcode, nth: usize, who: &People, end: usize) -> bool {
     let Some((start, insert)) = draft.with(|d| suggest(d, who).and_then(|(at, found)| found.into_iter().nth(nth).map(|entry| (at, entry.insert)))) else { return false };
     w.replace_text("composer", start, end, &insert);
     draft.update(|d| d.replace_range(start.., &insert));
+    list.marks.set(draft.with(|d| dress(w, d, who)));
     true
 }
 
@@ -104,12 +146,13 @@ pub fn commit(w: &mut blenderui::Window, draft: Signal<String>, nth: usize, who:
 pub struct Shortcode {
     count: Signal<usize>,
     pub at: Signal<usize>,
+    pub marks: Signal<Marks>,
 }
 
 impl Shortcode {
     #[must_use]
     pub fn create() -> Self {
-        Self { count: use_signal(0), at: use_signal(0) }
+        Self { count: use_signal(0), at: use_signal(0), marks: use_signal(Marks::default()) }
     }
 
     #[must_use]
@@ -135,7 +178,7 @@ pub fn Shortcodes(draft: Signal<String>, list: Shortcode, inbox: Signal<Chats>, 
                 <div class="absolute left-1 right-1 top-1 h-9 rounded-lg bg-[color:var(--wz-chip)] transition-transform duration-150" style={format!("translate:0 {}px", current as f32 * ROW)} />
                 {for (at, entry) in found.into_iter().enumerate() {
                     <div class="relative h-9 flex items-center gap-3 px-3 text-sm cursor-pointer" onClick={move |_, w, _| {
-                        crowd(inbox, chat, |who| commit(w, draft, at, who, draft.with(String::len)));
+                        crowd(inbox, chat, |who| commit(w, draft, list, at, who, draft.with(String::len)));
                         w.focus_input("composer");
                     }}>
                         {match entry.glyph {

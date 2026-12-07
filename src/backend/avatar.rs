@@ -17,12 +17,12 @@ pub async fn fetch(client: &Client, chat: String) {
 }
 
 pub async fn mine(client: &Client) {
-    let _turn = TURN.lock().await;
-    if let Some(me) = client.pn().map(|jid| jid.to_non_ad().to_string())
-        && let Some(path) = resolve(client, &me).await
-    {
-        emit(Event::Me(path));
-    }
+    let Some(me) = client.pn().map(|jid| jid.to_non_ad().to_string()) else { return };
+    let found = match avatars::find(&me) {
+        Some(path) => Some(path),
+        None => download(client, &me).await,
+    };
+    found.into_iter().for_each(|path| emit(Event::Me(path)));
 }
 
 async fn resolve(client: &Client, chat: &str) -> Option<String> {

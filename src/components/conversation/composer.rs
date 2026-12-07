@@ -4,7 +4,7 @@ use super::attach::Attach;
 use super::emoji::Emoji;
 use super::picker::Pick;
 use super::chips::Chips;
-use super::shortcode::{commit, crowd, open, tagged, Shortcode, Shortcodes};
+use super::shortcode::{commit, crowd, dress, hop, open, tagged, Shortcode, Shortcodes};
 use crate::backend::event;
 use crate::backend::quote::Quote;
 use crate::components::thread::name;
@@ -52,11 +52,16 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
             <Emoji pick={Pick::Draft(draft, "composer")} right={false} />
             <Attach />
             <label class="relative flex-1 min-w-0 flex items-center min-h-10 px-3.5 rounded-[20px] bg-[color:var(--wz-surface)] text-[color:var(--wz-fg)] focus-within:bg-[color:var(--wz-chip)]">
- <Chips draft={draft} inbox={inbox} chat={chat} />
+                <Chips draft={draft} marks={list.marks} />
                 <textarea id="composer" class="flex-1 min-w-0 py-2.5 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)] field-sizing-content max-h-32" rows="1" live="true" placeholder="Type a message"
                           value={draft.get()}
                           onKeyDown={move |e, w, cx| {
-                              if e.keystroke.key.eq_ignore_ascii_case("tab") && prefs::accept().tab() && crowd(inbox, chat, |who| draft.with(|d| open(d, who)) && commit(w, draft, list.at.get(), who, draft.with(String::len))) {
+                              if !e.keystroke.modifiers.shift && crowd(inbox, chat, |who| hop(w, draft, who, &e.keystroke.key)) {
+                                  cx.prevent_default();
+                                  cx.stop_propagation();
+                                  return;
+                              }
+                              if !e.keystroke.modifiers.control && e.keystroke.key.to_ascii_lowercase().ends_with("tab") && prefs::accept().tab() && crowd(inbox, chat, |who| draft.with(|d| open(d, who)) && commit(w, draft, list, list.at.get(), who, draft.with(String::len))) {
                                   cx.prevent_default();
                                   cx.stop_propagation();
                               }
@@ -65,7 +70,7 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
                               let v = e.value.replace('\t', "");
                               let entered = v.ends_with('\n') && !shift.get();
                               let picked = (entered && prefs::accept().enter()) || (e.value.contains('\t') && prefs::accept().tab());
-                              if picked && crowd(inbox, chat, |who| commit(w, draft, list.at.get(), who, e.value.len())) {
+                              if picked && crowd(inbox, chat, |who| commit(w, draft, list, list.at.get(), who, e.value.len())) {
                                   list.at.set(0);
                               } else if entered {
                                   draft.set(v.trim_end().to_string());
@@ -74,6 +79,7 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
                                   list.at.set(0);
                                   draft.set(v);
                               }
+                              list.marks.set(crowd(inbox, chat, |who| draft.with(|d| dress(w, d, who))));
                           }} />
             </label>
             <div class={if ready { "shrink-0 size-10 rounded-[20px] flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-95 cursor-pointer bg-[color:var(--wz-accent)]" } else { "shrink-0 size-10 rounded-[20px] flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-95 cursor-default bg-[color:var(--wz-chip)]" }} onClick={move || send()}>
