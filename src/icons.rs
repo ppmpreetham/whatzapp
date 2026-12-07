@@ -9,10 +9,9 @@ use crate::backend::event::{self, Event};
 use crate::components::thread::restyle;
 use crate::fonts::Phase;
 use crate::hub::Hub;
-use crate::{storage, utils};
+use crate::{prefs, storage, utils};
 
 const LIMIT: u64 = 16 * 1024 * 1024;
-const CHOICE: &str = "pack";
 const BUILT_IN: &str = "public/icons/files";
 const CATPPUCCIN: &str = "https://github.com/catppuccin/vscode-icons/releases/download/v1.26.0/catppuccin-vsc-icons-1.26.0.vsix";
 const CATPPUCCIN_HASH: &str = "57566136d0a8ba8d040eb6e5be866c88ccbb04f3d219d3a7e52a19978900ff3d";
@@ -98,7 +97,7 @@ fn load(id: &str) -> Option<Active> {
 }
 
 pub fn chosen() -> String {
-    std::fs::read_to_string(storage::root().join(CHOICE)).map(|id| id.trim().to_string()).unwrap_or_default()
+    prefs::pack()
 }
 
 pub fn path(name: &str) -> String {
@@ -112,7 +111,7 @@ pub fn phases() -> HashMap<String, Phase> {
 
 fn select(hub: Hub, cx: &mut blenderui::App, at: usize) {
     let id = PACKS[at].id;
-    let _ = std::fs::write(storage::root().join(CHOICE), id);
+    prefs::set_pack(id);
     *ACTIVE.lock().unwrap_or_else(PoisonError::into_inner) = load(id);
     hub.pack.set(id.into());
     hub.inbox.update(|c| restyle(c, cx));

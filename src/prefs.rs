@@ -1,14 +1,82 @@
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Mutex, PoisonError};
 
+use serde_json::{json, Map, Value};
 use strum::{FromRepr, IntoStaticStr};
 
 use crate::storage;
 
 const UNKNOWN: u8 = u8::MAX;
+const FILE: &str = "settings.json";
+const SCHEMA: &str = "settings.schema.json";
 static EMBED: AtomicU8 = AtomicU8::new(UNKNOWN);
 static ACCEPT: AtomicU8 = AtomicU8::new(UNKNOWN);
+static STORE: Mutex<Option<Map<String, Value>>> = Mutex::new(None);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+fn lowered(kind: impl Into<&'static str>) -> String {
+    kind.into().to_lowercase()
+}
+
+fn legacy() -> Map<String, Value> {
+    let root = storage::root();
+    let mut found = Map::new();
+    for key in ALL.iter().map(|flag| flag.name).chain(["embed", "accept", "pack"]) {
+        let path = root.join(key);
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            let text = text.trim();
+            found.insert(key.into(), if ALL.iter().any(|flag| flag.name == key) { json!(text != "0") } else { json!(text) });
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    found
+}
+
+fn schema() -> Value {
+    let mut properties = Map::new();
+    properties.insert("$schema".into(), json!({ "type": "string" }));
+    for flag in ALL {
+        properties.insert(flag.name.into(), json!({ "type": "boolean", "title": flag.label, "description": flag.hint, "default": flag.default }));
+    }
+    let (embeds, accepts) = ([Embed::Side, Embed::Top].map(lowered), [Accept::Both, Accept::Tab, Accept::Enter].map(lowered));
+    properties.insert("embed".into(), json!({ "title": "Preview style", "enum": embeds, "default": "side" }));
+    properties.insert("accept".into(), json!({ "title": "Accept suggestions with", "enum": accepts, "default": "both" }));
+    properties.insert("pack".into(), json!({ "title": "Icon pack", "type": "string", "default": "" }));
+    json!({ "$schema": "http://json-schema.org/draft-07/schema#", "title": "WhatZapp settings", "type": "object", "properties": properties, "additionalProperties": false })
+}
+
+fn persist(map: &Map<String, Value>) {
+    let mut out = Map::from_iter([("$schema".to_string(), json!(SCHEMA))]);
+    out.extend(map.iter().map(|(k, v)| (k.clone(), v.clone())));
+    let root = storage::root();
+    let _ = std::fs::write(root.join(SCHEMA), serde_json::to_string_pretty(&schema()).unwrap_or_default());
+    let _ = std::fs::write(root.join(FILE), serde_json::to_string_pretty(&out).unwrap_or_default());
+}
+
+fn store<R>(f: impl FnOnce(&mut Map<String, Value>) -> R) -> R {
+    let mut held = STORE.lock().unwrap_or_else(PoisonError::into_inner);
+    let map = held.get_or_insert_with(|| {
+        std::fs::read_to_string(storage::root().join(FILE)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| {
+            let migrated = legacy();
+            persist(&migrated);
+            migrated
+        })
+    });
+    f(map)
+}
+
+fn put(key: &str, value: Value) {
+    store(|map| {
+        map.insert(key.into(), value);
+        persist(map);
+    });
+}
+
+fn read(key: &str) -> Option<Value> {
+    store(|map| map.get(key).cloned())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, FromRepr, IntoStaticStr)]
+#[repr(u8)]
 pub enum Embed {
     Side,
     Top,
@@ -31,7 +99,7 @@ impl Flag {
     pub fn get(&self) -> bool {
         match self.cell.load(Ordering::Relaxed) {
             UNKNOWN => {
-                let on = std::fs::read_to_string(storage::root().join(self.name)).map_or(self.default, |text| text.trim() != "0");
+                let on = read(self.name).and_then(|v| v.as_bool()).unwrap_or(self.default);
                 self.cell.store(u8::from(on), Ordering::Relaxed);
                 on
             }
@@ -46,7 +114,7 @@ impl Flag {
     pub fn flip(&self) {
         let on = !self.get();
         self.cell.store(u8::from(on), Ordering::Relaxed);
-        let _ = std::fs::write(storage::root().join(self.name), if on { "1" } else { "0" });
+        put(self.name, json!(on));
     }
 }
 
@@ -69,18 +137,17 @@ flags! {
 pub fn embed() -> Embed {
     match EMBED.load(Ordering::Relaxed) {
         UNKNOWN => {
-            let top = std::fs::read_to_string(storage::root().join("embed")).is_ok_and(|text| text.trim() == "top");
-            EMBED.store(u8::from(top), Ordering::Relaxed);
-            if top { Embed::Top } else { Embed::Side }
+            let kind = if read("embed").is_some_and(|v| v == "top") { Embed::Top } else { Embed::Side };
+            EMBED.store(kind as u8, Ordering::Relaxed);
+            kind
         }
-        0 => Embed::Side,
-        _ => Embed::Top,
+        value => Embed::from_repr(value).unwrap_or(Embed::Side),
     }
 }
 
 pub fn set_embed(kind: Embed) {
     EMBED.store(kind as u8, Ordering::Relaxed);
-    let _ = std::fs::write(storage::root().join("embed"), if kind == Embed::Top { "top" } else { "side" });
+    put("embed", json!(lowered(kind)));
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, FromRepr, IntoStaticStr)]
@@ -106,9 +173,9 @@ impl Accept {
 pub fn accept() -> Accept {
     match ACCEPT.load(Ordering::Relaxed) {
         UNKNOWN => {
-            let kind = match std::fs::read_to_string(storage::root().join("accept")).as_deref().map(str::trim) {
-                Ok("tab") => Accept::Tab,
-                Ok("enter") => Accept::Enter,
+            let kind = match read("accept").as_ref().and_then(Value::as_str) {
+                Some("tab") => Accept::Tab,
+                Some("enter") => Accept::Enter,
                 _ => Accept::Both,
             };
             ACCEPT.store(kind as u8, Ordering::Relaxed);
@@ -120,5 +187,13 @@ pub fn accept() -> Accept {
 
 pub fn set_accept(kind: Accept) {
     ACCEPT.store(kind as u8, Ordering::Relaxed);
-    let _ = std::fs::write(storage::root().join("accept"), <&str>::from(kind).to_lowercase());
+    put("accept", json!(lowered(kind)));
+}
+
+pub fn pack() -> String {
+    read("pack").and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+}
+
+pub fn set_pack(id: &str) {
+    put("pack", json!(id));
 }
