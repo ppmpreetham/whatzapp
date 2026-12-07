@@ -3,5 +3,5 @@ mod read;
 mod write;
 
 pub use hits::hits;
-pub use read::{ballots, before, desc, oldest, poll, reacted, replay, tally, PAGE};
+pub use read::{author, ballots, before, desc, oldest, poll, reacted, replay, tally, PAGE};
 pub use write::save;

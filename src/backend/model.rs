@@ -17,6 +17,8 @@ pub enum State {
     Read,
 }
 
+pub const DELETED: &str = "This message was deleted";
+
 #[derive(Default)]
 pub struct Row {
     pub mine: bool,
@@ -27,6 +29,7 @@ pub struct Row {
     pub id: String,
     pub ts: u64,
     pub pin: bool,
+    pub edited: bool,
     pub media: Option<Media>,
     pub link: Option<Link>,
     pub poll: Option<Poll>,

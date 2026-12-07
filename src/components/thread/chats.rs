@@ -7,7 +7,7 @@ use super::image::arrived;
 use super::mention;
 use super::sticker;
 use super::style::plain;
-use super::rows::{append, balloted, mark, new_thread, prepend, restyled, tallied, Thread};
+use super::rows::{append, revised, Revision, balloted, mark, new_thread, prepend, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::event;
 use crate::backend::model::{Row, State, ME};
@@ -201,6 +201,18 @@ pub fn arrive(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, path: String
             cx.notify();
         });
     }
+}
+
+pub fn revise(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, change: Revision) {
+    let Some(chat) = chats.get_mut(jid) else { return };
+    let Some(record) = chat.ids.get(id).copied() else { return };
+    if matches!(change, Revision::Forget) {
+        chat.ids.remove(id);
+    }
+    chat.thread.update(cx, |list, cx| {
+        revised(list, record, change);
+        cx.notify();
+    });
 }
 
 fn faces(votes: &[Vec<String>]) {

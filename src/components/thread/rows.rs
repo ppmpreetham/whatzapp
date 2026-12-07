@@ -9,8 +9,8 @@ use super::reply::reply;
 use super::image::picture;
 use super::{mention, person};
 use super::person::Person;
-use super::style::{now_ms, spaced, Data, Style, BASE, BORN_AT, LAST_AT, MINE, PIN_AT, STATE_AT, TAIL_AT, TS_AT};
-use crate::backend::model::Row;
+use super::style::{now_ms, spaced, Data, Style, BASE, BORN_AT, LAST_AT, EDIT_AT, MINE, PIN_AT, STATE_AT, TAIL_AT, TS_AT};
+use crate::backend::model::{Row, DELETED};
 
 pub type Thread = Entity<ListState<VecSource, Style>>;
 
@@ -30,11 +30,52 @@ fn tweak(v: &mut VecSource, view: &mut ListView, i: usize, change: impl FnOnce(&
     }
 }
 
+pub enum Revision {
+    Edit(String),
+    Revoke,
+    Forget,
+}
+
+fn shaped(style: &mut Style, id: u64, raw: &str, (mine, poll, edited): (bool, bool, bool)) -> String {
+    let (text, tags) = mention::resolve(raw);
+    let marks = format::marked(&text, &tags);
+    if marks.is_empty() {
+        style.marks.remove(&id);
+    } else {
+        style.marks.insert(id, marks);
+    }
+    if poll { text } else { spaced(&text, mine, edited) }
+}
+
+pub(super) fn revised(list: &mut List<VecSource, Style>, record: u64, change: Revision) {
+    let List { source: v, view, style, .. } = list;
+    let Some((i, old)) = v.index_of(record).and_then(|i| Some((i, v.get(i)?))) else { return };
+    let (mine, bytes) = (old.sender == MINE, old.text.len() as u64);
+    let revoked = matches!(change, Revision::Revoke);
+    let text = match change {
+        Revision::Forget => {
+            v.remove(i);
+            view.removed(i, 1, bytes);
+            return;
+        }
+        Revision::Edit(text) => text,
+        Revision::Revoke => {
+            style.strip(record);
+            DELETED.into()
+        }
+    };
+    let text = shaped(style, record, &text, (mine, false, !revoked));
+    let mut d = Data::try_from(v.get(i).map_or(&[][..], |m| m.data.as_slice())).unwrap_or_default();
+    d[EDIT_AT] = u8::from(!revoked);
+    v.set_data(i, &d);
+    v.set_text(i, &text);
+    view.edited(i, bytes, text.len() as u64);
+}
+
 pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     let List { source: v, view, style, .. } = list;
     let n = v.len();
     mention::learn(&row.from, &row.by);
-    let (text, tags) = mention::resolve(&row.text);
     let (mine, is_poll) = (row.mine, row.poll.is_some());
     let sender = person::run(mine, &row.by);
     let first = n == 0 || v.get(n - 1).is_some_and(|p| p.sender != sender);
@@ -52,7 +93,8 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     d[PIN_AT] = u8::from(row.pin);
     d[STATE_AT] = row.state as u8;
     d[BORN_AT..TS_AT].copy_from_slice(&now_ms().to_le_bytes());
-    d[TS_AT..].copy_from_slice(&(row.ts as u32).to_le_bytes());
+    d[TS_AT..EDIT_AT].copy_from_slice(&(row.ts as u32).to_le_bytes());
+    d[EDIT_AT] = u8::from(row.edited);
     let id = v.get(n.wrapping_sub(1)).map_or(BASE, |m| m.id + 1);
     style.pictures.extend(picture(row.media.as_ref(), &row.id, row.kind).map(|p| (id, p)));
     style.embeds.extend(embed(row.link.as_ref()).map(|e| (id, e)));
@@ -65,11 +107,7 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     if sender > MINE {
         style.names.insert(id, Person { name: row.by, from: row.from });
     }
-    let marks = format::marked(&text, &tags);
-    if !marks.is_empty() {
-        style.marks.insert(id, marks);
-    }
-    let text = if is_poll { text } else { spaced(&text, mine) };
+    let text = shaped(style, id, &row.text, (mine, is_poll, row.edited));
     let bytes = text.len() as u64;
     v.push(Message { id, sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
     let _ = view.appended(1, bytes);
@@ -84,18 +122,15 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> u64 {
         .enumerate()
         .map(|(i, row)| {
             mention::learn(&row.from, &row.by);
-            let (text, tags) = mention::resolve(&row.text);
-            let marks = format::marked(&text, &tags);
-            if !marks.is_empty() {
-                style.marks.insert(base + i as u64, marks);
-            }
+            let text = shaped(style, base + i as u64, &row.text, (row.mine, row.poll.is_some(), row.edited));
             let mut d = Data::default();
             d[TAIL_AT] = u8::from(sender(i + 1) != sender(i));
             d[PIN_AT] = u8::from(row.pin);
             d[STATE_AT] = row.state as u8;
-            d[TS_AT..].copy_from_slice(&(row.ts as u32).to_le_bytes());
+            d[TS_AT..EDIT_AT].copy_from_slice(&(row.ts as u32).to_le_bytes());
+            d[EDIT_AT] = u8::from(row.edited);
             let head = i.checked_sub(1).and_then(sender) != sender(i);
-            Message { id: base + i as u64, sender: person::run(row.mine, &row.by), flags: if head { FLAG_HEADER } else { 0 }, text: if row.poll.is_some() { text } else { spaced(&text, row.mine) }, data: d.to_vec(), ..Message::default() }
+            Message { id: base + i as u64, sender: person::run(row.mine, &row.by), flags: if head { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() }
         })
         .collect();
     style.keys.extend(rows.iter().enumerate().map(|(i, row)| (base + i as u64, row.id.clone())));

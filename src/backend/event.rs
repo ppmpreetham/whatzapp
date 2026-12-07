@@ -35,6 +35,8 @@ pub enum Event {
     Font { file: String, ok: bool },
     Call(Option<Call>),
     Picture(Side),
+    Edited { chat: String, id: String, text: String },
+    Deleted { chat: String, id: String, everyone: bool },
 }
 
 pub enum Outgoing {
@@ -46,6 +48,8 @@ pub enum Outgoing {
     Vote { chat: String, id: String, picked: Vec<String> },
     File { chat: String, path: String, caption: String, id: String },
     Call(Act),
+    Edit { chat: String, id: String, text: String },
+    Delete { chat: String, id: String, everyone: bool },
 }
 
 static SINK: OnceLock<UnboundedSender<Event>> = OnceLock::new();
@@ -68,6 +72,14 @@ pub fn send(chat: &str, text: &str, quote: Option<Quote>) {
     let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::Pending, quote: quote.clone(), ..Row::default() };
     emit(Event::Message { chat: chat.into(), name: String::new(), row });
     queue(Outgoing::Text { chat: chat.into(), text: text.into(), id, quote });
+}
+
+pub fn edit(chat: &str, id: &str, text: &str) {
+    queue(Outgoing::Edit { chat: chat.into(), id: id.into(), text: text.into() });
+}
+
+pub fn delete(chat: &str, id: &str, everyone: bool) {
+    queue(Outgoing::Delete { chat: chat.into(), id: id.into(), everyone });
 }
 
 pub fn call(act: Act) {

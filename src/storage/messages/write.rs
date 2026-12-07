@@ -1,6 +1,7 @@
 use rusqlite::params;
 
 use crate::backend::event::Event;
+use crate::backend::model::DELETED;
 use crate::backend::poll::{pack, SEP};
 use crate::storage::db::chats;
 
@@ -8,6 +9,9 @@ const CHAT: &str = "INSERT INTO chats(jid, name, rank) VALUES(?1, ?2, ?3)
     ON CONFLICT(jid) DO UPDATE SET name = CASE WHEN excluded.name <> '' AND excluded.rank >= rank THEN excluded.name ELSE name END, rank = CASE WHEN excluded.name <> '' AND excluded.rank >= rank THEN excluded.rank ELSE rank END RETURNING id, name";
 const PUSH: u8 = 1;
 const SAVED: u8 = 2;
+const EDIT: &str = "UPDATE messages SET text = ?3, edited = 1 WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2";
+const REVOKE: &str = "UPDATE messages SET text = ?3, kind = 0, w = 0, h = 0, size = 0, mime = '', hash = '', desc = X'', name = '' WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2";
+const FORGET: &str = "DELETE FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2";
 const THUMB: &str = "INSERT OR IGNORE INTO thumbs(hash, bytes) VALUES(?1, ?2)";
 const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, w, h, size, mime, hash, desc, who, src, name) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15 FROM messages WHERE chat = ?1 HAVING ?4 = '' OR NOT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND id = ?4)";
 const LINK: &str = "INSERT OR REPLACE INTO links(chat, id, url, title, descr, hash) VALUES(?1, ?2, ?3, ?4, ?5, ?6)";
@@ -78,6 +82,16 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
             }
             Event::Pin { chat, id, on } => {
                 tx.execute(PIN, params![&*chat, &*id, *on])?;
+            }
+            Event::Edited { chat, id, text } => {
+                tx.execute(EDIT, params![&*chat, &*id, &*text])?;
+            }
+            Event::Deleted { chat, id, everyone } => {
+                if *everyone {
+                    tx.execute(REVOKE, params![&*chat, &*id, DELETED])?;
+                } else {
+                    tx.execute(FORGET, params![&*chat, &*id])?;
+                }
             }
             Event::Status { chat, id, state } => {
                 tx.execute(STATE, params![&*chat, &*id, *state as u8])?;

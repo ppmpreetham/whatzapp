@@ -56,17 +56,19 @@ const FADE_MS: f32 = 300.0;
 
 const FIGURE: char = '\u{2007}';
 const FIGURES: [usize; 2] = [5, 8];
+const TAGGED: usize = 7;
+const EDITED: &str = "Edited ";
 
 #[must_use]
 pub fn plain(text: &str) -> &str {
     text.trim_end_matches(FIGURE).trim_end()
 }
 
-pub(super) fn spaced(text: &str, mine: bool) -> String {
+pub(super) fn spaced(text: &str, mine: bool, edited: bool) -> String {
     if text.is_empty() {
         return String::new();
     }
-    format!("{text} {}", FIGURE.to_string().repeat(FIGURES[usize::from(mine)]))
+    format!("{text} {}", FIGURE.to_string().repeat(FIGURES[usize::from(mine)] + if edited { TAGGED } else { 0 }))
 }
 
 pub(super) const MINE: u16 = 1;
@@ -78,8 +80,9 @@ pub(super) const PIN_AT: usize = 2;
 pub(super) const LAST_AT: usize = 3;
 pub(super) const BORN_AT: usize = 4;
 pub(super) const TS_AT: usize = 8;
+pub(super) const EDIT_AT: usize = 12;
 
-pub(super) type Data = [u8; 12];
+pub(super) type Data = [u8; 13];
 pub(super) type Spots = Rc<RefCell<HashMap<u64, Rect>>>;
 
 fn data(rec: &Record<'_>) -> Data {
@@ -186,6 +189,15 @@ impl Style {
         } else {
             0.5 * (1.0 - ease_out(now.saturating_sub(p.done) as f32 / FADE_MS, 3)) * f32::from(u8::from(p.done != 0))
         }
+    }
+
+    pub(super) fn strip(&mut self, id: u64) {
+        self.pictures.remove(&id);
+        self.embeds.remove(&id);
+        self.polls.remove(&id);
+        self.documents.remove(&id);
+        self.audios.remove(&id);
+        self.replies.remove(&id);
     }
 
     fn pull(&self, sink: &mut dyn PaintSink, at: Rect, loading: bool, size: u64) {
@@ -327,11 +339,13 @@ impl ItemPainter for Style {
         let state = State::from_repr(d[STATE_AT]).unwrap_or_default();
         let ticked = mine && state > State::Pending;
         let mut digits = [0u8; 5];
-        let stamp = match u32::from_le_bytes(d[TS_AT..].try_into().unwrap_or_default()) {
+        let stamp = match u32::from_le_bytes(d[TS_AT..EDIT_AT].try_into().unwrap_or_default()) {
             0 => "",
             ts => hhmm(ts, &mut digits),
         };
-        let stamp_w = if stamp.is_empty() { 0.0 } else { sink.text_width(stamp, SMALL) };
+        let tag = if d[EDIT_AT] != 0 { EDITED } else { "" };
+        let tag_w = if tag.is_empty() { 0.0 } else { sink.text_width(tag, SMALL) };
+        let stamp_w = if stamp.is_empty() { 0.0 } else { sink.text_width(stamp, SMALL) + tag_w };
         let room = if alone { (if ticked { TICKS } else { 0.0 }) + stamp_w } else { 0.0 };
         let (w, h) = ((widest.max(room) + 2.0 * PAD_X).max(self.solid(rec).unwrap_or(0.0)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above + self.tail(rec) + self.extra(rec, lines.count()));
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE + self.indent(rec) };
@@ -414,7 +428,8 @@ impl ItemPainter for Style {
             sink.round(Rect::new(end - span - 6.0 * scale, last - 9.0 * scale, span + 12.0 * scale, 18.0 * scale), 9.0 * scale, Rgba::new(0.0, 0.0, 0.0, 0.45));
         }
         if !stamp.is_empty() {
-            sink.text(end - span, last, stamp, SMALL * scale, dim);
+            sink.text(end - span, last, tag, SMALL * scale, dim);
+            sink.text(end - span + tag_w * scale, last, stamp, SMALL * scale, dim);
         }
         if ticked {
             let (count, tick) = match state {

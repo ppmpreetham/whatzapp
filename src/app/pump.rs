@@ -7,7 +7,7 @@ use crate::backend::event::{self, Event};
 use crate::backend::init;
 use crate::backend::session::Session;
 use crate::components::sidebar::filter;
-use crate::components::thread::{arrive, ballots, avatar, bump, flags, loaded, older, pin, push, rename, status, tally, wanted};
+use crate::components::thread::{arrive, revise, Revision, ballots, avatar, bump, flags, loaded, older, pin, push, rename, status, tally, wanted};
 use crate::hub::Hub;
 
 pub fn start(ui: UiSender, hub: Hub) {
@@ -60,6 +60,8 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
             }
             hub.show(|screen| screen.call = call);
         }
+        Event::Edited { chat, id, text } => inbox.update(|c| revise(c, cx, &chat, &id, Revision::Edit(text))),
+        Event::Deleted { chat, id, everyone } => inbox.update(|c| revise(c, cx, &chat, &id, if everyone { Revision::Revoke } else { Revision::Forget })),
         Event::Font { file, ok } => crate::fonts::finish(hub, &file, ok),
         Event::LoggedOut => hub.reset(),
         Event::Sync(percent) => hub.sync.set((percent < 100).then(|| percent.max(hub.sync.get().unwrap_or(0)))),

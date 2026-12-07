@@ -10,7 +10,7 @@ use crate::components::thread::name;
 use crate::components::thread::Chats;
 
 #[component]
-pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Shortcode, reply: Signal<Option<Quote>>) {
+pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Shortcode, reply: Signal<Option<Quote>>, edit: Signal<Option<(String, String)>>) {
     let draft = use_signal(String::new());
     let ready = draft.with(|d| !d.trim().is_empty());
 
@@ -19,12 +19,16 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
         if text.is_empty() {
             return;
         }
-        inbox.with(|c| c.list.get(chat).map(|c| event::send(&c.jid, &text, reply.update_untracked(Option::take))));
+        inbox.with(|c| c.list.get(chat).map(|c| match edit.update_untracked(Option::take) {
+            Some((id, _)) => event::edit(&c.jid, &id, &text),
+            None => event::send(&c.jid, &text, reply.update_untracked(Option::take)),
+        }));
         draft.set(String::new());
     };
 
-    use_effect!(move || reply.set(None), [chat]);
-    let quoted = reply.with(|r| r.as_ref().map(|q| (name(&q.from), q.line())));
+    use_effect!(move || { reply.set(None); edit.set(None); }, [chat]);
+    use_effect!(move || if let Some((_, text)) = edit.get() { draft.set(text) }, [edit.get()]);
+    let quoted = edit.with(|e| e.as_ref().map(|(_, text)| ("Edit message".to_string(), text.clone()))).or_else(|| reply.with(|r| r.as_ref().map(|q| (name(&q.from), q.line()))));
 
     rsx! {
         <div class="absolute bottom-0 left-0 right-[10px] flex flex-col px-4 pt-2 pb-4">
@@ -35,7 +39,7 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
                             <span class="truncate text-xs font-bold text-[color:var(--wz-accent)]">{who}</span>
                             <span class="truncate text-sm text-[color:var(--wz-muted)]">{line}</span>
                         </div>
-                        <div class="shrink-0 size-8 rounded-full flex items-center justify-center cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| { reply.set(None); w.repaint(); }}><img src="public/icons/close.svg" width="16" height="16" /></div>
+                        <div class="shrink-0 size-8 rounded-full flex items-center justify-center cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| { if edit.with(Option::is_some) { draft.set(String::new()); } edit.set(None); reply.set(None); w.repaint(); }}><img src="public/icons/close.svg" width="16" height="16" /></div>
                     </div>
                 },
                 None => rsx! { <div /> },

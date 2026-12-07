@@ -14,7 +14,7 @@ use crate::storage::db::{chats, merge};
 const RECENT: u32 = 100;
 pub const PAGE: u32 = 50;
 const OPEN: usize = 30;
-const ROWS: &str = "SELECT mine, text, id, ts, pin, state, kind, w, h, hash, cached, who, src, name, size FROM (SELECT seq, mine, text, id, ts, pin, state, kind, w, h, hash, who, src, name, size, EXISTS(SELECT 1 FROM thumbs WHERE thumbs.hash = messages.hash) AS cached FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
+const ROWS: &str = "SELECT mine, text, id, ts, pin, state, kind, w, h, hash, cached, who, src, name, size, edited FROM (SELECT seq, mine, text, id, ts, pin, state, kind, w, h, hash, who, src, name, size, edited, EXISTS(SELECT 1 FROM thumbs WHERE thumbs.hash = messages.hash) AS cached FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";
 const QUOTES: &str = "SELECT id, qid, qfrom, qkind, qtext, qhash, EXISTS(SELECT 1 FROM thumbs WHERE thumbs.hash = quotes.qhash) FROM quotes WHERE chat = ?1";
 const POLLS: &str = "SELECT id, options, votes, most FROM polls WHERE chat = ?1";
 const TALLY: &str = "SELECT emoji, COUNT(*) FROM reactions WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2 GROUP BY emoji ORDER BY COUNT(*) DESC, emoji";
@@ -28,7 +28,7 @@ fn rows(db: &Connection, chat: i64, limit: u32, skip: usize) -> rusqlite::Result
         .query_map(params![chat, limit, skip as i64], |r| {
             let kind = Kind::from_repr(r.get(6)?).unwrap_or_default();
             let media = Media { w: r.get(7)?, h: r.get(8)?, hash: r.get(9)?, cached: r.get(10)?, name: r.get(13)?, size: r.get::<_, i64>(14)? as u64, ..Media::default() };
-            Ok(Row { mine: r.get(0)?, by: r.get(11)?, from: r.get(12)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, kind, media: kind.attached().then_some(media), state: State::from_repr(r.get(5)?).unwrap_or_default(), ..Row::default() })
+            Ok(Row { mine: r.get(0)?, by: r.get(11)?, from: r.get(12)?, text: r.get(1)?, id: r.get(2)?, ts: r.get::<_, i64>(3)? as u64, pin: r.get(4)?, edited: r.get(15)?, kind, media: kind.attached().then_some(media), state: State::from_repr(r.get(5)?).unwrap_or_default(), ..Row::default() })
         })?
         .collect::<rusqlite::Result<Vec<Row>>>()?;
     let mut tallies: HashMap<String, Vec<(String, u32)>> = HashMap::new();
@@ -120,6 +120,10 @@ pub fn before(jid: &str, loaded: usize, limit: usize) -> Vec<Row> {
 pub fn desc(jid: &str, id: &str) -> Option<(String, Vec<u8>, Kind)> {
     let found = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, Kind::from_repr(r.get(2)?).unwrap_or_default()));
     chats().ok()?.query_row("SELECT hash, desc, kind FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2", params![jid, id], found).ok()
+}
+
+pub fn author(jid: &str, id: &str) -> Option<(bool, String)> {
+    chats().ok()?.query_row("SELECT mine, who FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2", params![jid, id], |r| Ok((r.get(0)?, r.get(1)?))).ok()
 }
 
 pub fn oldest(jid: &str) -> Option<(String, bool, u64)> {

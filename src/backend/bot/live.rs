@@ -3,6 +3,7 @@ use whatsapp_rust::prelude::*;
 use super::identity::{canon, junk, normalize};
 use super::publish;
 use super::react::{apply, reaction};
+use super::revise::revision;
 use super::vote::{self, cast};
 use crate::backend::event::Event;
 use crate::backend::link::preview;
@@ -37,6 +38,8 @@ pub async fn incoming(ctx: &MessageContext) {
     let by = if source.is_from_me { ME.into() } else { source.sender.to_string() };
     if let Some(event) = reaction(&ctx.message, &chat, &by) {
         apply(event);
+    } else if let Some(event) = revision(&ctx.message, &chat) {
+        publish(event);
     } else if let Some(event) = cast(&ctx.message, &chat, &source.sender.to_non_ad().to_string(), ctx.info.timestamp.timestamp() as u64) {
         vote::apply(&ctx.client, event).await;
     } else if let Some(mut event) = content(&ctx.message).map(message).or_else(|| pin(&ctx.message, &chat)) {
