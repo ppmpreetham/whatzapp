@@ -21,6 +21,7 @@ pub struct Picture {
     pub full: bool,
     pub loading: bool,
     pub done: u32,
+    pub size: u64,
     pub loose: bool,
 }
 
@@ -32,7 +33,7 @@ pub fn picture(media: Option<&Media>, id: &str, kind: Kind) -> Option<Picture> {
     let sharp = full(&media.hash);
     let preview = if loose { plain(&media.hash) } else { thumb(&media.hash) };
     let path = sharp.clone().or_else(|| preview.filter(|_| media.cached)).unwrap_or_default();
-    Some(Picture { id: id.into(), path, w: wide, h, full: sharp.is_some(), loading: false, done: 0, loose })
+    Some(Picture { id: id.into(), path, w: wide, h, full: sharp.is_some(), loading: false, done: 0, size: media.size, loose })
 }
 
 pub fn download(i: usize, list: &mut List<VecSource, Style>, jid: &str) {
