@@ -28,6 +28,7 @@ use crate::storage::avatars;
 use crate::theme;
 
 const FONT: f32 = 14.0;
+const BASELINE: f32 = 0.36;
 const LINE: f32 = 20.0;
 const PAD_X: f32 = 12.0;
 const PAD_Y: f32 = 8.0;
@@ -145,6 +146,7 @@ pub struct Style {
     pub(super) keys: HashMap<u64, String>,
     pub(super) names: HashMap<u64, Person>,
     pub(super) marks: HashMap<u64, Vec<format::Span>>,
+    pub(super) raws: HashMap<u64, String>,
     pub(super) hovered: Option<u64>,
     pub(super) reach: Option<String>,
     shown: RefCell<HashMap<u64, Rect>>,
@@ -177,6 +179,7 @@ impl Style {
             keys: HashMap::new(),
             names: HashMap::new(),
             marks: HashMap::new(),
+            raws: HashMap::new(),
             hovered: None,
             reach: None,
             shown: RefCell::new(HashMap::new()),
@@ -207,7 +210,7 @@ impl Style {
     }
 
     pub(super) fn retain(&mut self, first: u64) {
-        prune!(self, first, pictures, embeds, polls, documents, contacts, audios, replies, reactions, keys, names, marks);
+        prune!(self, first, pictures, embeds, polls, documents, contacts, audios, replies, reactions, keys, names, marks, raws);
     }
 
     pub(super) fn strip(&mut self, id: u64) {
@@ -245,26 +248,26 @@ impl Style {
         kinds.into_iter().flatten().next()
     }
 
-    fn alone(&self, rec: &Record<'_>, lines: usize) -> bool {
-        lines == 1 && !rec.text.is_empty() && self.solid(rec).is_none()
-    }
-
     fn tail(&self, rec: &Record<'_>) -> f32 {
         self.polls.get(&rec.id).map_or(0.0, |p| poll::height(p) + LINE)
     }
 
-    fn base(&self, rec: &Record<'_>) -> f32 {
+    fn apart(&self, rec: &Record<'_>) -> Option<f32> {
         if self.audios.contains_key(&rec.id) {
-            return audio::STAMP;
+            return Some(audio::STAMP);
         }
         if self.contacts.contains_key(&rec.id) {
-            return contact::STAMP;
+            return Some(contact::STAMP);
         }
         match (self.documents.contains_key(&rec.id) && rec.text.is_empty(), self.polls.contains_key(&rec.id)) {
-            (true, _) => document::STAMP,
-            (_, true) => PAD_Y + LINE / 2.0 + poll::FOOT,
-            _ => PAD_Y + LINE / 2.0,
+            (true, _) => Some(document::STAMP),
+            (_, true) => Some(PAD_Y + LINE / 2.0 + poll::FOOT),
+            _ => None,
         }
+    }
+
+    fn base(&self, rec: &Record<'_>) -> f32 {
+        self.apart(rec).unwrap_or(PAD_Y + LINE / 2.0)
     }
 
     fn below(&self, rec: &Record<'_>) -> f32 {
@@ -333,10 +336,6 @@ impl Measurer for Style {
         self.solid(rec).map_or(room, |w| (w - 2.0 * PAD_X).min(room))
     }
 
-    fn extra(&self, rec: &Record<'_>, lines: usize) -> f32 {
-        if self.alone(rec, lines) { LINE } else { 0.0 }
-    }
-
     fn chrome(&self, rec: &Record<'_>) -> f32 {
         2.0 * PAD_Y + gap(rec) + self.above(rec) + self.tail(rec) + self.below(rec) + if data(rec)[LAST_AT] != 0 { COMPOSER } else { 0.0 }
     }
@@ -358,9 +357,7 @@ impl ItemPainter for Style {
         let loose = picture.is_some_and(|p| p.loose);
         let above = self.above(rec);
         let shift = self.shift(rec);
-        let alone = self.alone(rec, lines.count());
-        let spare: &[char] = if alone { &[' ', '\n', FIGURE] } else { &[' ', '\n'] };
-        let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end_matches(spare), FONT)));
+        let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end_matches([' ', '\n']), FONT)));
         let state = State::from_repr(d[STATE_AT]).unwrap_or_default();
         let ticked = mine && state.sent();
         let unsent = mine && state == State::Sending;
@@ -372,8 +369,7 @@ impl ItemPainter for Style {
         let tag = if d[EDIT_AT] != 0 { EDITED } else { "" };
         let tag_w = if tag.is_empty() { 0.0 } else { sink.text_width(tag, SMALL) };
         let stamp_w = if stamp.is_empty() { 0.0 } else { sink.text_width(stamp, SMALL) + tag_w };
-        let room = if alone { (if ticked { TICKS } else { 0.0 }) + stamp_w } else { 0.0 };
-        let (w, h) = ((widest.max(room) + 2.0 * PAD_X).max(self.solid(rec).unwrap_or(0.0)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above + self.tail(rec) + self.extra(rec, lines.count()));
+        let (w, h) = ((widest + 2.0 * PAD_X).max(self.solid(rec).unwrap_or(0.0)), lines.count() as f32 * LINE + 2.0 * PAD_Y + above + self.tail(rec));
         let x = if mine { r.x + r.w - SCROLLBAR_WIDTH - SIDE - w } else { r.x + SIDE + self.indent(rec) };
         let y = r.y + gap(rec) * 0.5;
 
@@ -455,7 +451,7 @@ impl ItemPainter for Style {
         if !hot.is_empty() {
             self.links.borrow_mut().insert(rec.id, hot);
         }
-        let (end, last) = if bare { (bx + bw - (INSET + 12.0) * scale, by + bh - (INSET + 15.0) * scale) } else { (bx + bw - PAD_X * scale, by + bh - self.base(rec) * scale) };
+        let (end, last) = if bare { (bx + bw - (INSET + 12.0) * scale, by + bh - (INSET + 15.0) * scale) } else { (bx + bw - PAD_X * scale, by + bh - (self.base(rec) - if self.apart(rec).is_none() { (FONT - SMALL) * BASELINE } else { 0.0 }) * scale) };
         let dim = match (state, bare) {
             (State::Failed, _) => FAILED,
             (_, true) => Rgba::new(1.0, 1.0, 1.0, 0.9 * alpha),

@@ -25,7 +25,7 @@ pub struct Contact {
 }
 
 impl Contact {
-    fn direct(&self) -> Option<&Card> {
+    const fn direct(&self) -> Option<&Card> {
         match self.cards.as_slice() {
             [one] if one.jid.is_some() => Some(one),
             _ => None,
@@ -86,7 +86,7 @@ pub fn act(i: usize, list: &List<VecSource, Style>, shown: Signal<(String, usize
 
 pub fn show(i: usize, list: &List<VecSource, Style>, shown: Signal<(String, usize)>, open: Signal<bool>) {
     if let Some(contact) = found(i, list) {
-        shown.set((contact.text.to_owned(), 0));
+        shown.set((contact.text.clone(), 0));
         open.set(true);
     }
 }

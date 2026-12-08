@@ -32,7 +32,7 @@ fn blob(line: &str) -> bool {
 impl Card {
     fn parse(vcard: &str) -> Self {
         let number = field(vcard, "TEL").unwrap_or_default();
-        let name = field(vcard, "FN").or(Some(number).filter(|n| !n.is_empty())).unwrap_or("Unknown");
+        let name = field(vcard, "FN").or_else(|| Some(number).filter(|n| !n.is_empty())).unwrap_or("Unknown");
         Self { name: name.into(), number: number.into(), vcard: vcard.trim().into(), jid: waid(vcard).map(|id| format!("{id}@s.whatsapp.net")) }
     }
 
@@ -61,7 +61,7 @@ pub fn split(text: &str) -> Vec<Card> {
 pub fn title(cards: &[Card]) -> String {
     match cards {
         [] => String::new(),
-        [one] => one.name.to_string(),
+        [one] => one.name.clone(),
         [first, rest @ ..] => format!("{} and {} other contact{}", first.name, rest.len(), if rest.len() == 1 { "" } else { "s" }),
     }
 }

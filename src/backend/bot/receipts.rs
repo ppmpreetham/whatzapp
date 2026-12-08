@@ -4,12 +4,16 @@ use whatsapp_rust::types::events::Event as Wa;
 
 use super::identity::canon;
 use super::publish;
-use crate::backend::event::Event;
+use crate::backend::event::{since_epoch, Event};
 use crate::backend::model::State;
 use crate::utils;
 
 pub fn status(chat: &str, id: &str, state: State) {
-    publish(Event::Status { chat: chat.into(), id: id.into(), state });
+    stamped(chat, id, state, since_epoch().as_secs());
+}
+
+fn stamped(chat: &str, id: &str, state: State, at: u64) {
+    publish(Event::Status { chat: chat.into(), id: id.into(), state, at });
 }
 
 pub async fn receipt(event: &Wa, client: &Client) {
@@ -20,17 +24,18 @@ pub async fn receipt(event: &Wa, client: &Client) {
         _ => return,
     };
     let chat = canon(client, &r.source.chat.to_string()).await;
+    let at = r.timestamp.timestamp() as u64;
     if utils::is_group(&chat) {
         let who = canon(client, &r.source.sender.to_non_ad().to_string()).await;
         r.message_ids.iter().for_each(|id| {
             if state == State::Read {
                 publish(Event::Seen { chat: chat.clone(), id: id.to_string(), who: who.clone() });
             }
-            status(&chat, id.as_ref(), State::Delivered);
+            stamped(&chat, id.as_ref(), State::Delivered, at);
         });
         return;
     }
-    r.message_ids.iter().for_each(|id| status(&chat, id.as_ref(), state));
+    r.message_ids.iter().for_each(|id| stamped(&chat, id.as_ref(), state, at));
 }
 
 pub async fn marks(event: &Wa, client: &Client) {
