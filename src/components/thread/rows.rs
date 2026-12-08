@@ -72,6 +72,16 @@ pub(super) fn revised(list: &mut List<VecSource, Style>, record: u64, change: Re
     view.edited(i, bytes, text.len() as u64);
 }
 
+pub(super) fn shrink(list: &mut List<VecSource, Style>, keep: usize) -> Option<u64> {
+    let List { source: v, view, style, .. } = list;
+    let cut = v.len().checked_sub(keep).filter(|cut| *cut > 0)?;
+    let first = v.get(cut)?.id;
+    let bytes = (0..cut).map(|_| v.remove(0).text.len() as u64).sum();
+    view.removed(0, cut, bytes);
+    style.retain(first);
+    Some(first)
+}
+
 pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     let List { source: v, view, style, .. } = list;
     let n = v.len();

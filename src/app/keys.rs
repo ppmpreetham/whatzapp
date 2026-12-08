@@ -62,7 +62,7 @@ fn run(command: Command, w: &mut blenderui::Window, cx: &mut blenderui::App, hub
         Command::Cycle { back } => {
             w.focus_input("composer");
             if let Some(next) = hub.shown().and_then(|rows| sidebar::neighbour(rows.read(cx), selected.get(), back)) {
-                selected.set(next);
+                hub.open(next);
             }
         }
         Command::OpenFind => {

@@ -11,7 +11,7 @@ use crate::backend::quote::Quote;
 use crate::backend::model::{Row, State};
 use crate::storage::db::{chats, merge};
 
-const RECENT: u32 = 100;
+pub const RECENT: u32 = 100;
 pub const PAGE: u32 = 50;
 const OPEN: usize = 30;
 const ROWS: &str = "SELECT mine, text, id, ts, pin, state, kind, w, h, hash, cached, who, src, name, size, edited FROM (SELECT seq, mine, text, id, ts, pin, state, kind, w, h, hash, who, src, name, size, edited, EXISTS(SELECT 1 FROM thumbs WHERE thumbs.hash = messages.hash) AS cached FROM messages WHERE chat = ?1 ORDER BY ts DESC, seq DESC LIMIT ?2 OFFSET ?3) ORDER BY ts, seq";

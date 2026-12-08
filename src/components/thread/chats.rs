@@ -7,11 +7,12 @@ use super::image::arrived;
 use super::mention;
 use super::sticker;
 use super::style::plain;
-use super::rows::{append, revised, Revision, balloted, mark, new_thread, prepend, restyled, tallied, Thread};
+use super::rows::{append, revised, shrink, Revision, balloted, mark, new_thread, prepend, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::event;
 use crate::backend::model::{Row, State, EVERYONE, ME};
 use crate::storage::avatars;
+use crate::storage::messages::RECENT;
 use crate::utils;
 use crate::components::sidebar::{self, Card, Sidebar};
 
@@ -291,6 +292,21 @@ pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row], loaded: u
         rows.iter().for_each(|r| chat.meet(&r.from, &r.by));
         if let Some(base) = base {
             chat.ids.extend(rows.iter().enumerate().filter(|(_, r)| !r.id.is_empty()).map(|(i, r)| (r.id.clone(), base + i as u64)));
+        }
+    }
+}
+
+pub fn trim(chats: &mut Chats, cx: &mut App, jid: &str) {
+    if chats.at(jid) == Some(chats.selected.get()) {
+        return;
+    }
+    if let Some(chat) = chats.get_mut(jid) {
+        let first = chat.thread.update(cx, |state, cx| {
+            cx.notify();
+            shrink(state, RECENT as usize)
+        });
+        if let Some(first) = first {
+            chat.ids.retain(|_, record| *record >= first);
         }
     }
 }

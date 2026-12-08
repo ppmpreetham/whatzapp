@@ -16,6 +16,7 @@ mod theme;
 mod backend;
 mod storage;
 
+const IMAGES: usize = 64 * 1024 * 1024;
 const THEME: &str = include_str!("../themes/theme.json");
 
 struct Demo {
@@ -31,6 +32,7 @@ impl Render for Demo {
 }
 
 fn main() {
+    blenderui::set_image_budget(IMAGES);
     unsafe { std::env::set_var("BUI_FONT_DIR", fonts::folder()) };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("whatzapp=info")).init();
     blenderui::load_theme(THEME).expect("themes/theme.json");

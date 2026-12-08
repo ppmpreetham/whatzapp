@@ -22,7 +22,7 @@ pub use mention::name;
 pub use person::{swatch, tint};
 pub use audio::{listen, scrub, seek, PART as PLAY, SEEK};
 pub use ballot::{answer, voters, Ballot};
-pub use chats::{arrive, crew, revise, ballots, avatar, bump, flags, loaded, older, pin, push, rename, restyle, status, tally, wanted, Chat, Chats};
+pub use chats::{arrive, crew, revise, ballots, avatar, bump, flags, loaded, older, pin, push, rename, restyle, status, tally, trim, wanted, Chat, Chats};
 pub use dock::{anchor, choose, hover, hovered, Anchor, Dock};
 pub use document::{attachment, PART as FILE};
 pub use image::{download, zoom};

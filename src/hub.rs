@@ -7,6 +7,7 @@ use blenderui::shell::Tray;
 use blenderui::{vars, Image, WindowId};
 
 use crate::backend::attachment::Attachment;
+use crate::backend::event::{emit, Event};
 use crate::backend::call::Call;
 use crate::backend::quote::Quote;
 use crate::backend::session::Session;
@@ -107,18 +108,35 @@ impl Hub {
         }
     }
 
+    pub fn open(self, at: usize) {
+        let left = self.inbox.with(|c| c.list.get(self.selected.get()).map(|c| c.jid.clone()));
+        if at != self.selected.get() {
+            left.into_iter().for_each(|jid| emit(Event::Trim(jid)));
+        }
+        self.selected.set(at);
+    }
+
     pub fn shown(self) -> Option<Sidebar> {
         self.found.get().or_else(|| self.inbox.with(|c| c.sidebar))
     }
 
+    pub fn swap(self, cx: &mut blenderui::App, view: Option<Sidebar>) {
+        if let Some(old) = self.found.get() {
+            cx.release(old);
+        }
+        self.found.set(view);
+    }
+
     pub fn pick(self, tab: Tab, cx: &mut blenderui::App) {
         self.tab.set(tab);
-        self.found.set(self.inbox.with(|c| filter(c, cx, self.selected, &self.query.get(), tab, None)));
+        let view = self.inbox.with(|c| filter(c, cx, self.selected, &self.query.get(), tab, None));
+        self.swap(cx, view);
     }
 
     pub fn ask(self, text: &str, cx: &mut blenderui::App) {
         self.query.set(text.into());
-        self.found.set(self.inbox.with(|c| filter(c, cx, self.selected, text, self.tab.get(), None)));
+        let view = self.inbox.with(|c| filter(c, cx, self.selected, text, self.tab.get(), None));
+        self.swap(cx, view);
     }
 
     pub fn reset(self) {

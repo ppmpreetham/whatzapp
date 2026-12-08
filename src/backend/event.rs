@@ -27,6 +27,7 @@ pub enum Event {
     Pin { chat: String, id: String, on: bool },
     Sync(u32),
     Older { chat: String, rows: Vec<Row>, loaded: usize },
+    Trim(String),
     Backfilled(String),
     Picked(Attachment),
     Pack { id: String, ok: bool },

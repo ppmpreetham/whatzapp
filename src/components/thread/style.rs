@@ -58,6 +58,12 @@ const FIGURES: [usize; 2] = [5, 8];
 const TAGGED: usize = 7;
 const EDITED: &str = "Edited ";
 
+macro_rules! prune {
+    ($style:expr, $first:expr, $($map:ident),+) => {
+        $($style.$map.retain(|id, _| *id >= $first);)+
+    };
+}
+
 #[must_use]
 pub fn plain(text: &str) -> &str {
     text.trim_end_matches(FIGURE).trim_end()
@@ -193,6 +199,10 @@ impl Style {
 
     pub(super) fn track(&self, id: u64) -> Option<Rect> {
         self.links.borrow().get(&id)?.iter().find(|(_, part)| *part == audio::SEEK).map(|(r, _)| *r)
+    }
+
+    pub(super) fn retain(&mut self, first: u64) {
+        prune!(self, first, pictures, embeds, polls, documents, audios, replies, reactions, keys, names, marks);
     }
 
     pub(super) fn strip(&mut self, id: u64) {

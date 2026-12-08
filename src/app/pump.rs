@@ -8,7 +8,7 @@ use crate::backend::event::{self, Event};
 use crate::backend::init;
 use crate::backend::session::Session;
 use crate::components::sidebar::filter;
-use crate::components::thread::{arrive, crew, revise, Revision, ballots, avatar, bump, flags, loaded, older, pin, push, rename, status, tally, wanted};
+use crate::components::thread::{arrive, crew, revise, Revision, ballots, avatar, bump, flags, loaded, older, pin, push, rename, status, tally, trim, wanted};
 use crate::hub::Hub;
 
 pub fn start(ui: UiSender, hub: Hub) {
@@ -48,6 +48,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Avatar { chat, path } => inbox.update(|c| avatar(c, cx, &chat, path)),
         Event::Name { chat, name, .. } => inbox.update(|c| rename(c, cx, &chat, &name)),
         Event::Older { chat, rows, loaded } => inbox.update(|c| older(c, cx, &chat, &rows, loaded)),
+        Event::Trim(chat) => inbox.update(|c| trim(c, cx, &chat)),
         Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
         Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
         Event::Picture(side) => {
@@ -101,7 +102,7 @@ fn settle(hub: Hub, cx: &mut blenderui::App, messages: bool) {
     }
     let view = hub.inbox.with(|c| filter(c, cx, hub.selected, &hub.query.get(), hub.tab.get(), hub.found.get()));
     if view.is_some() || hub.found.get().is_some() {
-        hub.found.set(view);
+        hub.swap(cx, view);
     }
     if messages {
         hub.pulse();
