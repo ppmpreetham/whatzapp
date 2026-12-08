@@ -37,6 +37,11 @@ pub fn handle(e: &KeyDownEvent, w: &mut blenderui::Window, cx: &mut blenderui::A
     if w.text_field_focused() && Nav::from_key(&e.keystroke.key).is_some() {
         cx.stop_propagation();
     }
+    if w.focused_id() == Some("search") && matches!(key.as_str(), "escape" | "enter" | "return") {
+        w.focus_input("composer");
+        cx.prevent_default();
+        return;
+    }
     if m.control && key == "v" {
         paste::grab();
     }

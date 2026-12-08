@@ -11,6 +11,8 @@ use crate::components::sidebar::filter;
 use crate::components::thread::{arrive, crew, revise, Revision, ballots, avatar, bump, flags, loaded, older, pin, push, rename, status, tally, trim, wanted};
 use crate::hub::Hub;
 
+const BATCH: usize = 256;
+
 pub fn start(ui: UiSender, hub: Hub) {
     let Some(mut events) = init::start() else { return };
     ui.send(move |cx| {
@@ -19,10 +21,11 @@ pub fn start(ui: UiSender, hub: Hub) {
     });
     std::thread::spawn(move || {
         while let Some(first) = events.blocking_recv() {
-            let batch: Vec<Event> = std::iter::once(first).chain(std::iter::from_fn(|| events.try_recv().ok())).collect();
+            let batch: Vec<Event> = std::iter::once(first).chain(std::iter::from_fn(|| events.try_recv().ok())).take(BATCH).collect();
+            let cards = batch.iter().any(|event| matches!(event, Event::Message { .. } | Event::Chat { .. } | Event::Unread(_) | Event::Name { .. } | Event::Avatar { .. } | Event::Edited { .. } | Event::Deleted { .. }));
             ui.send(move |cx| {
                 let messages = batch.into_iter().fold(false, |seen, event| apply(hub, cx, event) | seen);
-                settle(hub, cx, messages);
+                settle(hub, cx, messages, cards);
             });
         }
     });
@@ -47,7 +50,10 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Image { chat, id, path } => inbox.update(|c| arrive(c, cx, &chat, &id, path)),
         Event::Avatar { chat, path } => inbox.update(|c| avatar(c, cx, &chat, path)),
         Event::Name { chat, name, .. } => inbox.update(|c| rename(c, cx, &chat, &name)),
-        Event::Older { chat, rows, loaded } => inbox.update(|c| older(c, cx, &chat, &rows, loaded)),
+        Event::Older { chat, rows, loaded } => {
+            inbox.update(|c| older(c, cx, &chat, &rows, loaded));
+            hub.find.arrive(inbox, hub.selected.get(), cx);
+        }
         Event::Trim(chat) => inbox.update(|c| trim(c, cx, &chat)),
         Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
         Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
@@ -95,14 +101,16 @@ fn session(hub: Hub, event: Event) {
     hub.session.update(|s| *s = std::mem::take(s).next(event));
 }
 
-fn settle(hub: Hub, cx: &mut blenderui::App, messages: bool) {
+fn settle(hub: Hub, cx: &mut blenderui::App, messages: bool, cards: bool) {
     let jids = hub.inbox.update_untracked(wanted);
     if !jids.is_empty() {
         event::avatars(jids);
     }
-    let view = hub.inbox.with(|c| filter(c, cx, hub.selected, &hub.query.get(), hub.tab.get(), hub.found.get()));
-    if view.is_some() || hub.found.get().is_some() {
-        hub.swap(cx, view);
+    if cards {
+        let view = hub.inbox.with(|c| filter(c, cx, hub.selected, &hub.query.get(), hub.tab.get(), hub.found.get()));
+        if view.is_some() || hub.found.get().is_some() {
+            hub.swap(cx, view);
+        }
     }
     if messages {
         hub.pulse();

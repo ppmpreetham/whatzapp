@@ -111,7 +111,7 @@ async fn handle(client: Arc<Client>, out: Outgoing) {
         Outgoing::Resend { chat, id } => send::resend(&client, &chat, &id).await,
         Outgoing::Text { chat, text, id, quote, mentions } => send::enqueue(&client, chat, text, id, quote, mentions).await,
         Outgoing::Cancel { chat, id } => revise::cancel(chat, id),
-        Outgoing::Older { chat, loaded } => send::older(&client, chat, loaded).await,
+        Outgoing::Older { chat, loaded, count } => send::older(&client, chat, loaded, count).await,
         Outgoing::React { chat, id, mine, emoji } => send::react(&client, chat, id, mine, emoji).await,
         Outgoing::Download { chat, id } => pull::image(&client, chat, id).await,
         Outgoing::File { chat, path, caption, id } => file::enqueue(&client, chat, path, caption, id).await,

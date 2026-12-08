@@ -40,7 +40,7 @@ pub fn Forward(hub: Hub) {
             <div class="w-[360px] max-h-[80%] flex flex-col rounded-xl border overflow-hidden bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style="border-color:var(--wz-border)" onClick={move |_, _, cx| cx.stop_propagation()}>
                 <div class="shrink-0 px-4 pt-4 pb-2 text-base font-semibold">"Forward to"</div>
                 <label class="shrink-0 mx-4 mb-2 flex items-center h-9 px-3.5 rounded-[18px] bg-[color:var(--wz-surface)]">
-                    <textarea id="forward-search" class="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)]" rows="1" live="true" placeholder="Search chats" value={query.get()}
+                    <textarea id="forward-search" autofocus="true" class="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)]" rows="1" live="true" placeholder="Search chats" value={query.get()}
                               onInput={move |e| query.set(e.value.replace('\n', ""))} />
                 </label>
                 <div class="flex-1 min-h-0 overflow-y-auto px-2 pb-2">

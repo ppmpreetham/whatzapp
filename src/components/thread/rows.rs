@@ -76,7 +76,7 @@ pub(super) fn shrink(list: &mut List<VecSource, Style>, keep: usize) -> Option<u
     let List { source: v, view, style, .. } = list;
     let cut = v.len().checked_sub(keep).filter(|cut| *cut > 0)?;
     let first = v.get(cut)?.id;
-    let bytes = (0..cut).map(|_| v.remove(0).text.len() as u64).sum();
+    let bytes = v.drain_front(cut);
     view.removed(0, cut, bytes);
     style.retain(first);
     Some(first)

@@ -20,7 +20,7 @@ pub fn Header(name: SharedString, avatar: SharedString, find: Find, inbox: Signa
                 <span class="text-[15px] leading-5 font-medium truncate">{name}</span>
             </div>
             <div class="shrink-0 flex gap-1 -mr-1.5">
-                <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} onClick={move |_, w, _| { find.open.set(!find.open.get()); w.focus_input("find"); }}>
+                <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} onClick={move |_, w, _| { let open = !find.open.get(); find.open.set(open); w.focus_input(if open { "find" } else { "composer" }); }}>
                     <img src="public/icons/search.svg" width="16" height="16" />
                 </div>
                 {for (key, icon, tip, video) in CALLS {
