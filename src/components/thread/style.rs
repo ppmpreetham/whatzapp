@@ -396,7 +396,7 @@ impl ItemPainter for Style {
                 self.badge(sink, at, icon, label);
             }
             if p.video && p.full() {
-                self.badge(sink, at, "public/icons/audio/play.svg", "");
+                self.badge(sink, at, "public/icons/audio/play.svg", if p.gif { "GIF" } else { "" });
             }
             self.shown.borrow_mut().insert(rec.id, at);
         } else if let Some(e) = self.card(rec) {

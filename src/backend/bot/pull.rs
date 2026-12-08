@@ -7,7 +7,6 @@ use crate::backend::kind::Kind;
 use crate::backend::lottie;
 use crate::storage::messages::Stored;
 use crate::storage::{media, messages};
-use crate::utils;
 
 pub async fn image(client: &Client, chat: String, id: String) {
     let path = fetch(client, &chat, &id).await.unwrap_or_default();
@@ -17,26 +16,23 @@ pub async fn image(client: &Client, chat: String, id: String) {
 async fn fetch(client: &Client, chat: &str, id: &str) -> Option<String> {
     let Stored { hash, desc, kind, .. } = messages::stored(chat, id)?;
     let limits = DownloadLimits::default();
+    macro_rules! download {
+        ($ty:ty, $name:expr) => {{
+            let message = <$ty>::decode_from_slice(&desc).ok()?;
+            let name: String = $name(&message);
+            (client.download(&message, limits).await, name)
+        }};
+    }
+    let stem = |mime: &Option<String>| kind.file(mime.as_deref().unwrap_or_default());
     let (bytes, name) = match kind {
-        Kind::Document => {
-            let file = wa::message::DocumentMessage::decode_from_slice(&desc).ok()?;
-            (client.download(&file, limits).await, file.file_name.unwrap_or_default())
-        }
-        Kind::Audio => {
-            let clip = wa::message::AudioMessage::decode_from_slice(&desc).ok()?;
-            let name = utils::media_name("audio", clip.mimetype.as_deref().unwrap_or_default());
-            (client.download(&clip, limits).await, name)
-        }
-        Kind::Video => {
-            let clip = wa::message::VideoMessage::decode_from_slice(&desc).ok()?;
-            let name = utils::media_name("video", clip.mimetype.as_deref().unwrap_or_default());
-            (client.download(&clip, limits).await, name)
-        }
-        Kind::Sticker => (client.download(&wa::message::StickerMessage::decode_from_slice(&desc).ok()?, limits).await, String::new()),
-        _ => (client.download(&wa::message::ImageMessage::decode_from_slice(&desc).ok()?, limits).await, String::new()),
+        Kind::Document => download!(wa::message::DocumentMessage, |m: &wa::message::DocumentMessage| m.file_name.clone().unwrap_or_default()),
+        Kind::Audio => download!(wa::message::AudioMessage, |m: &wa::message::AudioMessage| stem(&m.mimetype)),
+        Kind::Video | Kind::Gif => download!(wa::message::VideoMessage, |m: &wa::message::VideoMessage| stem(&m.mimetype)),
+        Kind::Sticker => download!(wa::message::StickerMessage, |_: &wa::message::StickerMessage| String::new()),
+        _ => download!(wa::message::ImageMessage, |_: &wa::message::ImageMessage| String::new()),
     };
     let bytes = bytes.map_err(|e| log::warn!("download {id}: {e}")).ok()?;
-    if matches!(kind, Kind::Document | Kind::Audio | Kind::Video) {
+    if kind.filed() {
         return media::keep(&hash, &name, &bytes);
     }
     let bytes = if lottie::sealed(&bytes) { lottie::gif(&bytes)? } else { bytes };

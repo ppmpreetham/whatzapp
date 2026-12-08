@@ -27,11 +27,28 @@ pub enum Kind {
 
 impl Kind {
     pub const fn attached(self) -> bool {
-        matches!(self, Self::Image | Self::Sticker | Self::Document | Self::Audio | Self::Video)
+        self.pictured() || self.filed()
+    }
+
+    pub const fn clip(self) -> bool {
+        matches!(self, Self::Video | Self::Gif)
+    }
+
+    pub fn file(self, mime: &str) -> String {
+        let base = mime.split(';').next().unwrap_or_default();
+        format!("{}.{}", self.to_string().to_lowercase(), mime_guess::get_mime_extensions_str(base).and_then(|e| e.first()).copied().unwrap_or("bin"))
+    }
+
+    pub fn gif(path: &str) -> bool {
+        std::path::Path::new(path).file_stem().and_then(|stem| stem.to_str()).is_some_and(|stem| stem.eq_ignore_ascii_case(&Self::Gif.to_string()))
     }
 
     pub const fn pictured(self) -> bool {
-        matches!(self, Self::Image | Self::Sticker)
+        self.clip() || matches!(self, Self::Image | Self::Sticker)
+    }
+
+    pub const fn filed(self) -> bool {
+        self.clip() || matches!(self, Self::Document | Self::Audio)
     }
 
     pub fn of(m: &wa::Message) -> Option<Self> {

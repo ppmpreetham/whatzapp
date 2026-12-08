@@ -5,6 +5,8 @@ use blenderui::motion::use_motion_value;
 use blenderui::prelude::*;
 use blenderui::{vars, Video, VideoState};
 
+use crate::backend::kind::Kind;
+
 const STEP: Duration = Duration::from_millis(120);
 const LIMIT: Duration = Duration::from_millis(500);
 const SETTLE: Duration = Duration::from_millis(1500);
@@ -17,7 +19,13 @@ fn fraction(w: &blenderui::Window, x: f32) -> Option<f64> {
 
 #[component]
 pub fn Clip(path: SharedString, autoplay: bool) {
-    let clip = use_signal(use_memo(|| Video::new(&path).map(|v| { if !autoplay { v.pause(); } Rc::new(v) }), (path.clone(), autoplay)));
+    let looped = Kind::gif(path.as_ref());
+    let clip = use_signal(use_memo(|| Video::new(&path).map(|v| {
+        if !autoplay { v.pause(); }
+        v.set_loop(looped);
+        v.set_muted(looped);
+        Rc::new(v)
+    }), (path.clone(), autoplay)));
     let (beat, scrub, held, last, aim) = (use_motion_value(0.0), use_signal(None::<(f64, Instant)>), use_signal(None::<bool>), use_signal(Instant::now()), use_signal(0.0));
     let _ = beat.get();
     use_effect!(move || { beat.animate(1.0, vars! { duration: 3600.0, ease: "none" }); }, []);

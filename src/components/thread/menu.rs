@@ -52,7 +52,7 @@ pub fn kin(i: usize, list: &List<VecSource, Style>, chat: &str) -> Option<Kin> {
         (_, Some(State::Sent)) => "Sent",
         _ => "Sending",
     });
-    let forwardable = plain(&message.text) != DELETED && messages::stored(chat, &id).is_some_and(|row| matches!(row.kind, Kind::Text | Kind::Image | Kind::Video | Kind::Document | Kind::Audio | Kind::Sticker));
+    let forwardable = plain(&message.text) != DELETED && messages::stored(chat, &id).is_some_and(|row| matches!(row.kind, Kind::Text | Kind::Image | Kind::Video | Kind::Gif | Kind::Document | Kind::Audio | Kind::Sticker));
     Some(Kin { chat: chat.into(), id, revocable: live, editable: live && !rich && !message.text.is_empty(), seen, status, forwardable })
 }
 

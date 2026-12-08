@@ -23,6 +23,7 @@ pub struct Picture {
     pub done: u32,
     pub loose: bool,
     pub video: bool,
+    pub gif: bool,
     file: String,
     preview: String,
     poster: String,
@@ -43,15 +44,15 @@ impl Picture {
 }
 
 pub fn picture(media: Option<&Media>, id: &str, kind: Kind) -> Option<Picture> {
-    let media = media.filter(|m| (kind.pictured() || kind == Kind::Video) && !m.hash.is_empty())?;
-    let (video, loose) = (kind == Kind::Video, kind == Kind::Sticker);
+    let media = media.filter(|m| kind.pictured() && !m.hash.is_empty())?;
+    let (video, loose) = (kind.clip(), kind == Kind::Sticker);
     let wide = if loose { sticker::SIZE } else { WIDE };
     let h = if media.w * media.h == 0 { wide } else { (wide * media.h as f32 / media.w as f32).min(TALL) };
     let file = if video { kept(&media.hash, &media.name) } else { full(&media.hash) }.unwrap_or_default();
     let still = |sharp: bool| (if sharp { plain(&media.hash) } else { thumb(&media.hash) }).filter(|_| media.cached).unwrap_or_default();
     let (preview, poster) = (if file.is_empty() { still(loose) } else { String::new() }, if video { still(true) } else { String::new() });
     let tag = if media.size == 0 { String::new() } else { utils::size(media.size) };
-    Some(Picture { id: id.into(), tag, w: wide, h, loading: false, done: 0, loose, video, file, preview, poster })
+    Some(Picture { id: id.into(), tag, w: wide, h, loading: false, done: 0, loose, video, gif: kind == Kind::Gif, file, preview, poster })
 }
 
 pub fn download(i: usize, list: &mut List<VecSource, Style>, jid: &str) {

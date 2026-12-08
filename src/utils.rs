@@ -90,12 +90,6 @@ pub fn extension(name: &str) -> String {
 }
 
 #[must_use]
-pub fn media_name(stem: &str, mime: &str) -> String {
-    let base = mime.split(';').next().unwrap_or_default();
-    format!("{stem}.{}", mime_guess::get_mime_extensions_str(base).and_then(|e| e.first()).copied().unwrap_or("bin"))
-}
-
-#[must_use]
 pub fn is_video(path: &str) -> bool {
     std::path::Path::new(path).extension().and_then(|e| e.to_str()).is_some_and(|e| ["mp4", "mov", "mkv", "webm", "m4v", "avi", "3gp"].iter().any(|v| e.eq_ignore_ascii_case(v)))
 }
