@@ -24,14 +24,19 @@ async fn fetch(client: &Client, chat: &str, id: &str) -> Option<String> {
         }
         Kind::Audio => {
             let clip = wa::message::AudioMessage::decode_from_slice(&desc).ok()?;
-            let name = utils::audio_name(clip.mimetype.as_deref().unwrap_or_default());
+            let name = utils::media_name("audio", clip.mimetype.as_deref().unwrap_or_default());
+            (client.download(&clip, limits).await, name)
+        }
+        Kind::Video => {
+            let clip = wa::message::VideoMessage::decode_from_slice(&desc).ok()?;
+            let name = utils::media_name("video", clip.mimetype.as_deref().unwrap_or_default());
             (client.download(&clip, limits).await, name)
         }
         Kind::Sticker => (client.download(&wa::message::StickerMessage::decode_from_slice(&desc).ok()?, limits).await, String::new()),
         _ => (client.download(&wa::message::ImageMessage::decode_from_slice(&desc).ok()?, limits).await, String::new()),
     };
     let bytes = bytes.map_err(|e| log::warn!("download {id}: {e}")).ok()?;
-    if matches!(kind, Kind::Document | Kind::Audio) {
+    if matches!(kind, Kind::Document | Kind::Audio | Kind::Video) {
         return media::keep(&hash, &name, &bytes);
     }
     let bytes = if lottie::sealed(&bytes) { lottie::gif(&bytes)? } else { bytes };

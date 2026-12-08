@@ -1,6 +1,7 @@
 use blenderui::prelude::*;
 
 use super::conversation::{Emoji, Pick};
+use super::player::Clip;
 use super::sight::Sight;
 use super::thread::label;
 use crate::backend::attachment::Attachment;
@@ -40,8 +41,10 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
                 <div class="size-9" />
             </div>
             <div class="flex-1 min-h-0 flex items-center justify-center">
-                {if utils::visual(&seen) {
-                    rsx! { <Sight path={SharedString::from(shown)} mime={SharedString::from(seen)} icon={SharedString::default()} class={SharedString::from("size-full p-6 object-contain")} still={false} /> }
+                {if seen.starts_with("video/") {
+                    rsx! { <Clip path={SharedString::from(shown)} autoplay={false} /> }
+                } else if utils::visual(&seen) {
+                    rsx! { <Sight path={SharedString::from(shown)} mime={SharedString::from(seen)} icon={SharedString::default()} class={SharedString::from("size-full p-6 object-contain")} /> }
                 } else {
                     rsx! {
                     <div class="select-none w-[360px] max-w-full px-6 py-10 flex flex-col items-center gap-1 rounded-2xl bg-[color:var(--wz-surface)]">
@@ -75,7 +78,7 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
                         <div class="group relative size-14">
                             <div class={if i == now { "size-14 rounded-lg flex items-center justify-center cursor-pointer border-2 border-[color:var(--wz-accent)]" } else { "size-14 rounded-lg flex items-center justify-center cursor-pointer border-2 border-transparent hover:bg-[color:var(--wz-chip)]" }}
                                  onClick={move |_, w, _| { at.set(i); w.repaint(); }}>
-                                <Sight path={SharedString::from(path)} mime={SharedString::from(mime)} icon={SharedString::from(icon)} class={SharedString::from("size-full object-cover")} still={true} />
+                                <Sight path={SharedString::from(path)} mime={SharedString::from(mime)} icon={SharedString::from(icon)} class={SharedString::from("size-full object-cover")} />
                             </div>
                             <div class="absolute size-5 rounded-full flex items-center justify-center text-xs cursor-pointer border opacity-0 group-hover:opacity-100 bg-[color:var(--wz-surface)] hover:bg-[color:var(--wz-chip)]" style="top:-6px;right:-6px;border-color:var(--wz-border)"
                                  onClick={move |_, w, cx| {

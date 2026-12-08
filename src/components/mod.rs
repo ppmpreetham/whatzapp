@@ -5,6 +5,7 @@ pub mod dot;
 pub mod face;
 pub mod forward;
 pub mod settings;
+pub mod player;
 pub mod sight;
 pub mod sidebar;
 pub mod thread;

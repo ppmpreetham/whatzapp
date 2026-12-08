@@ -93,14 +93,10 @@ pub async fn deliver(client: &Client, chat: String, path: String, caption: Strin
     let media = Media { name: name.clone(), size: bytes.len() as u64, mime: mime.clone(), hash: hash.clone(), w: if kind == Kind::Audio { secs } else { sight.0 }, h: sight.1, thumb: levels.clone(), ..Media::default() };
     match kind {
         Kind::Image => save(&hash, &bytes).map(drop),
-        Kind::Document | Kind::Audio => keep(&hash, &name, &bytes).map(drop),
+        Kind::Document | Kind::Audio | Kind::Video => keep(&hash, &name, &bytes).map(drop),
         _ => None,
     };
-    let text = match kind {
-        Kind::Video => format!("[{kind}]"),
-        Kind::Audio => String::new(),
-        _ => caption.clone(),
-    };
+    let text = if kind == Kind::Audio { String::new() } else { caption.clone() };
     let row = Row { mine: true, kind, text, id: id.clone(), ts: since_epoch().as_secs(), media: kind.attached().then_some(media), state: State::Pending, ..Row::default() };
     publish(Event::Message { chat: chat.clone(), name: String::new(), row });
     let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return log::error!("send: bad jid {chat} or id {id}") };

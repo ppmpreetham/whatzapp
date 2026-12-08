@@ -63,10 +63,16 @@ pub fn content(message: &wa::Message) -> Option<(Kind, String, Option<Media>)> {
             let media = Media { name: file.file_name.clone().unwrap_or_default(), size: file.file_length.unwrap_or_default(), mime: file.mimetype.clone().unwrap_or_default(), hash: digest(file.file_sha256.as_deref()), desc: copy.encode_to_vec(), ..Media::default() };
             (kind, file.caption.clone().unwrap_or_default(), Some(media))
         }
+        Kind::Video => {
+            let clip = message.video_message.as_option()?;
+            let mut media = media!(clip, jpeg_thumbnail);
+            media.name = utils::media_name("video", &media.mime);
+            (kind, clip.caption.clone().unwrap_or_default(), Some(media))
+        }
         Kind::Audio => {
             let clip = message.audio_message.as_option()?;
             let mime = clip.mimetype.clone().unwrap_or_default();
-            let media = Media { name: utils::audio_name(&mime), size: clip.file_length.unwrap_or_default(), w: clip.seconds.unwrap_or_default(), hash: digest(clip.file_sha256.as_deref()), desc: clip.encode_to_vec(), thumb: clip.waveform.clone().unwrap_or_default(), mime, ..Media::default() };
+            let media = Media { name: utils::media_name("audio", &mime), size: clip.file_length.unwrap_or_default(), w: clip.seconds.unwrap_or_default(), hash: digest(clip.file_sha256.as_deref()), desc: clip.encode_to_vec(), thumb: clip.waveform.clone().unwrap_or_default(), mime, ..Media::default() };
             (kind, String::new(), Some(media))
         }
         _ => (kind, format!("[{kind}]"), None),

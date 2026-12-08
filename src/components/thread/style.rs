@@ -25,7 +25,6 @@ use crate::needle;
 use crate::prefs;
 use crate::storage::avatars;
 use crate::theme;
-use crate::utils;
 
 const FONT: f32 = 14.0;
 const LINE: f32 = 20.0;
@@ -204,15 +203,16 @@ impl Style {
         self.replies.remove(&id);
     }
 
-    fn pull(&self, sink: &mut dyn PaintSink, at: Rect, loading: bool, size: u64) {
-        let label = if loading || size == 0 { String::new() } else { utils::size(size) };
-        let text = if label.is_empty() { 0.0 } else { sink.text_width(&label, SMALL + 1.0) + 14.0 };
+    fn badge(&self, sink: &mut dyn PaintSink, at: Rect, icon: &str, label: &str) {
+        let text = if label.is_empty() { 0.0 } else { sink.text_width(label, SMALL + 1.0) + 14.0 };
         let (x, y) = (at.x + (at.w - 44.0 - text) / 2.0, at.y + at.h / 2.0);
         sink.round(Rect::new(x, y - 22.0, 44.0 + text, 44.0), 22.0, self.pal.back.opacity(0.6));
-        if !loading {
-            sink.image(Rect::new(x + 11.0, y - 11.0, 22.0, 22.0), "public/icons/download.svg");
+        if !icon.is_empty() {
+            sink.image(Rect::new(x + 11.0, y - 11.0, 22.0, 22.0), icon);
         }
-        sink.text(x + 44.0, y, &label, SMALL + 1.0, Rgba::new(1.0, 1.0, 1.0, 1.0));
+        if !label.is_empty() {
+            sink.text(x + 44.0, y, label, SMALL + 1.0, Rgba::new(1.0, 1.0, 1.0, 1.0));
+        }
     }
 
     pub(super) fn buttons(&self) -> Spots {
@@ -382,17 +382,21 @@ impl ItemPainter for Style {
         }
         if let Some(p) = picture {
             let at = Rect::new(bx + INSET * scale, by + (INSET + shift) * scale, bw - 2.0 * INSET * scale, p.h * scale);
-            if p.path.is_empty() {
+            if p.shown().is_empty() {
                 sink.round(at, 8.0, self.muted.opacity(0.25));
             } else {
-                sink.image(at, &p.path);
+                sink.image(at, p.shown());
             }
             if !loose {
                 sink.round(at, 8.0, fill.opacity(Self::veil(p)));
                 sink.ring(Rect::new(bx, by, bw, bh), RADIUS * scale, base, INSET * scale);
             }
-            if !p.full && !loose {
-                self.pull(sink, at, p.loading, p.size);
+            if !loose && !p.full() {
+                let (icon, label) = if p.loading { ("", "") } else { ("public/icons/download.svg", p.tag.as_str()) };
+                self.badge(sink, at, icon, label);
+            }
+            if p.video && p.full() {
+                self.badge(sink, at, "public/icons/audio/play.svg", "");
             }
             self.shown.borrow_mut().insert(rec.id, at);
         } else if let Some(e) = self.card(rec) {
@@ -460,7 +464,7 @@ impl ItemPainter for Style {
         let inside = |r: &Rect| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
         let over = |shapes: &RefCell<HashMap<u64, Rect>>| shapes.borrow().get(&rec.id).is_some_and(inside);
         match self.pictures.get(&rec.id).filter(|_| over(&self.shown)) {
-            Some(p) if p.full => 3,
+            Some(p) if p.full() => 3,
             Some(_) => 1,
             None if self.hovered == Some(rec.id) && over(&self.buttons) => 2,
             None => self.links.borrow().get(&rec.id).and_then(|v| v.iter().find(|(r, _)| inside(r))).map_or(0, |&(r, part)| if part == audio::SEEK { audio::SEEK + ((x - r.x) / r.w * 1000.0).clamp(0.0, 1000.0) as u32 } else { part }),

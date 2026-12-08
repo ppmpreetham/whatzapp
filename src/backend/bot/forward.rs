@@ -15,6 +15,7 @@ fn source(kind: Kind, text: &str, desc: &[u8]) -> Option<wa::Message> {
         Kind::Text => return Some(wa::Message::text(text)),
         Kind::Image => message.image_message = MessageField::some(wa::message::ImageMessage::decode_from_slice(desc).ok()?),
         Kind::Document => message.document_message = MessageField::some(wa::message::DocumentMessage::decode_from_slice(desc).ok()?),
+        Kind::Video => message.video_message = MessageField::some(wa::message::VideoMessage::decode_from_slice(desc).ok()?),
         Kind::Audio => message.audio_message = MessageField::some(wa::message::AudioMessage::decode_from_slice(desc).ok()?),
         Kind::Sticker => message.sticker_message = MessageField::some(wa::message::StickerMessage::decode_from_slice(desc).ok()?),
         _ => return None,
