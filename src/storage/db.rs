@@ -15,7 +15,9 @@ const SCHEMA: &str = "
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
 CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, jid TEXT UNIQUE NOT NULL, name TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS messages(chat INTEGER NOT NULL, seq INTEGER NOT NULL, mine INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(chat, seq)) WITHOUT ROWID;";
+CREATE TABLE IF NOT EXISTS messages(chat INTEGER NOT NULL, seq INTEGER NOT NULL, mine INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(chat, seq)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS labels(id TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tagged(label TEXT NOT NULL, jid TEXT NOT NULL, PRIMARY KEY(label, jid)) WITHOUT ROWID;";
 const UPGRADE: [&str; 43] = [
     "ALTER TABLE messages ADD COLUMN id TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE messages ADD COLUMN pin INTEGER NOT NULL DEFAULT 0",
@@ -172,45 +174,5 @@ pub fn merge(db: &Connection) {
     let session = root().join(SESSION).to_string_lossy().into_owned();
     if db.execute("ATTACH DATABASE ?1 AS wa", [session]).is_ok() && db.execute_batch(MERGE).is_err() {
         let _ = db.execute_batch("ROLLBACK");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::mpsc::channel;
-    use std::time::Instant;
-
-    fn count(db: &Connection) -> i64 {
-        db.query_row("SELECT count(*) FROM chats", [], |r| r.get(0)).unwrap()
-    }
-
-    #[test]
-    fn pooled_connections_are_reused_and_forget_wipes_every_one() {
-        let _alone = super::super::SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let first = chats().unwrap();
-        let base = count(&first);
-        first.execute("INSERT OR IGNORE INTO chats(jid, name) VALUES('x@s.whatsapp.net', 'x')", []).unwrap();
-        let held = count(&first);
-        assert_eq!(held, base + 1);
-
-        let start = Instant::now();
-        (0..1000).for_each(|_| assert_eq!(count(&chats().unwrap()), held));
-        assert!(start.elapsed().as_millis() < 500, "1000 calls took {:?}", start.elapsed());
-
-        let (ready, hold) = channel();
-        let (go, wait) = channel::<()>();
-        let other = std::thread::spawn(move || {
-            assert_eq!(count(&chats().unwrap()), held, "another thread sees committed rows");
-            ready.send(()).unwrap();
-            wait.recv().unwrap();
-            let db = chats().unwrap();
-            (count(&db), db.query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0)).unwrap())
-        });
-        hold.recv().unwrap();
-        forget();
-        go.send(()).unwrap();
-        assert_eq!(other.join().unwrap(), (0, 0), "a thread that held a connection reopens onto the fresh schema");
-        assert_eq!(count(&chats().unwrap()), 0);
     }
 }

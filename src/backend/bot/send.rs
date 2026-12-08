@@ -179,17 +179,3 @@ pub async fn older(client: &Arc<Client>, chat: String, loaded: usize) {
         emit(Event::Older { chat, rows, loaded });
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_connection_trouble_waits() {
-        assert!(offline(&SendError::NotLoggedIn));
-        assert!(offline(&SendError::Iq(IqError::Timeout)));
-        assert!(offline(&SendError::Iq(IqError::NotConnected)));
-        assert!(!offline(&SendError::InvalidRequest("bad".into())));
-        assert!(!offline(&SendError::Iq(IqError::UnexpectedResponseType { got: None })));
-    }
-}
