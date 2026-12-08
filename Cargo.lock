@@ -6324,6 +6324,7 @@ dependencies = [
  "cpal",
  "emojis",
  "env_logger",
+ "getrandom 0.3.4",
  "hayro",
  "image",
  "log",

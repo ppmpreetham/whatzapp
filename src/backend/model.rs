@@ -1,3 +1,4 @@
+use super::event::since_epoch;
 use super::kind::Kind;
 use super::link::Link;
 use super::poll::Poll;
@@ -6,15 +7,37 @@ use super::media::Media;
 
 pub const ME: &str = "me";
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, strum::FromRepr)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, strum::FromRepr)]
 #[repr(u8)]
 pub enum State {
     #[default]
     None,
-    Pending,
+    Sending,
     Sent,
     Delivered,
     Read,
+    Failed,
+}
+
+impl State {
+    pub const fn sent(self) -> bool {
+        matches!(self, Self::Sent | Self::Delivered | Self::Read)
+    }
+
+    pub fn advance(self, next: Self) -> Self {
+        match (self, next) {
+            (Self::Failed, next) => next,
+            (current, Self::Failed) if current.sent() => current,
+            (_, Self::Failed) => Self::Failed,
+            (current, next) => current.max(next),
+        }
+    }
+}
+
+impl Row {
+    pub fn sending(id: String, text: String) -> Self {
+        Self { mine: true, id, text, ts: since_epoch().as_secs(), state: State::Sending, ..Self::default() }
+    }
 }
 
 pub const DELETED: &str = "This message was deleted";
@@ -35,6 +58,7 @@ pub struct Row {
     pub link: Option<Link>,
     pub poll: Option<Poll>,
     pub quote: Option<Quote>,
+    pub mentions: Vec<String>,
     pub reactions: Vec<(String, u32)>,
     pub state: State,
 }

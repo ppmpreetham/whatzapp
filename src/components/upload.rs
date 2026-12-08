@@ -14,7 +14,7 @@ use crate::{icons, theme, utils};
 fn send(hub: Hub) {
     let jid = hub.inbox.with(|c| c.list.get(hub.selected.get()).map(|c| c.jid.clone()));
     if let Some(jid) = jid {
-        for file in hub.upload.get() {
+        for file in hub.upload.get().iter().filter(|f| f.fits()) {
             event::file(&jid, &file.path, file.caption.trim());
         }
     }
@@ -29,7 +29,7 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
     let mime = utils::mime(&file.name);
     let kind = if ext.is_empty() { "File".to_string() } else { format!("{ext} file") };
     let kind = if mime == "application/octet-stream" { kind } else { format!("{kind} \u{00B7} {mime}") };
-    let details = format!("{} \u{00B7} Modified {}", utils::size(file.size), label(file.modified, since_epoch().as_secs()));
+    let details = if file.fits() { format!("{} \u{00B7} Modified {}", utils::size(file.size), label(file.modified, since_epoch().as_secs())) } else { format!("{} \u{00B7} Too large to send", utils::size(file.size)) };
     let (shown, seen) = file.view.clone();
     let tiles: Vec<(usize, String, String, String)> = files.iter().enumerate().map(|(i, f)| { let (path, mime) = f.view.clone(); (i, path, mime, icons::path(&f.name)) }).collect();
 

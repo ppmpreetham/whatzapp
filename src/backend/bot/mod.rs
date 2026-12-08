@@ -15,6 +15,7 @@ mod vote;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 use wacore::store::device::{default_history_sync_config, DevicePropsOverride};
@@ -34,6 +35,8 @@ pub enum Exit {
     Failed(String),
 }
 
+const RETRY: Duration = Duration::from_secs(10);
+
 static LOGGED_OUT: AtomicBool = AtomicBool::new(false);
 
 pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
@@ -49,7 +52,7 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
         .on_connected(|client| async move {
             emit(Event::Connected);
             tokio::spawn(async move {
-                tokio::join!(avatar::mine(&client), async {
+                tokio::join!(avatar::mine(&client), send::drain(&client), async {
                     journal::resume(&client).await;
                     contacts::resync(&client).await;
                 });
@@ -73,12 +76,14 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
     let client = bot.client();
     let run = bot.run();
     tokio::pin!(run);
+    let mut retry = tokio::time::interval(RETRY);
     let reason = loop {
         tokio::select! {
             reason = &mut run => break reason,
             Some(out) = outbox.recv() => {
                 tokio::spawn(handle(Arc::clone(&client), out));
             }
+            _ = retry.tick() => send::drain(&client).await,
         }
     };
     if LOGGED_OUT.swap(false, Ordering::SeqCst) || removed(&reason) {
@@ -103,11 +108,13 @@ fn publish(mut event: Event) {
 
 async fn handle(client: Arc<Client>, out: Outgoing) {
     match out {
-        Outgoing::Text { chat, text, id, quote, mentions } => send::deliver(&client, chat, text, id, quote, mentions).await,
+        Outgoing::Resend { chat, id } => send::resend(&client, &chat, &id).await,
+        Outgoing::Text { chat, text, id, quote, mentions } => send::enqueue(&client, chat, text, id, quote, mentions).await,
+        Outgoing::Cancel { chat, id } => revise::cancel(chat, id),
         Outgoing::Older { chat, loaded } => send::older(&client, chat, loaded).await,
         Outgoing::React { chat, id, mine, emoji } => send::react(&client, chat, id, mine, emoji).await,
         Outgoing::Download { chat, id } => pull::image(&client, chat, id).await,
-        Outgoing::File { chat, path, caption, id } => file::deliver(&client, chat, path, caption, id).await,
+        Outgoing::File { chat, path, caption, id } => file::enqueue(&client, chat, path, caption, id).await,
         Outgoing::Forward { chat, id, to } => forward::forward(&client, chat, id, to).await,
         Outgoing::Members(chat) => group::members(&client, chat).await,
         Outgoing::Edit { chat, id, text } => revise::edit(&client, chat, id, text).await,

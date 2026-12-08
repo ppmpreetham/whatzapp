@@ -15,6 +15,7 @@ pub struct Media {
     pub hash: String,
     pub desc: Vec<u8>,
     pub thumb: Vec<u8>,
+    pub key: Vec<u8>,
     pub cached: bool,
 }
 

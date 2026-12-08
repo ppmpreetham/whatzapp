@@ -15,7 +15,7 @@ PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
 CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, jid TEXT UNIQUE NOT NULL, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS messages(chat INTEGER NOT NULL, seq INTEGER NOT NULL, mine INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(chat, seq)) WITHOUT ROWID;";
-const UPGRADE: [&str; 36] = [
+const UPGRADE: [&str; 40] = [
     "ALTER TABLE messages ADD COLUMN id TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE messages ADD COLUMN pin INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE messages ADD COLUMN ts INTEGER NOT NULL DEFAULT 0",
@@ -52,6 +52,10 @@ const UPGRADE: [&str; 36] = [
     "ALTER TABLE messages ADD COLUMN edited INTEGER NOT NULL DEFAULT 0",
     "CREATE TABLE IF NOT EXISTS seen(chat INTEGER NOT NULL, id TEXT NOT NULL, who TEXT NOT NULL, PRIMARY KEY(chat, id, who)) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS pending_sync(chat TEXT NOT NULL, sender TEXT NOT NULL, id TEXT NOT NULL, notification BLOB NOT NULL, PRIMARY KEY(chat, sender, id)) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS outbox(chat INTEGER NOT NULL, id TEXT NOT NULL, mentions TEXT NOT NULL, PRIMARY KEY(chat, id)) WITHOUT ROWID",
+    "ALTER TABLE outbox ADD COLUMN key BLOB NOT NULL DEFAULT X''",
+    "DROP INDEX IF EXISTS messages_by_id",
+    "CREATE UNIQUE INDEX IF NOT EXISTS messages_unique ON messages(chat, id) WHERE id <> ''",
 ];
 const MERGE: &str = "BEGIN;
 CREATE TEMP TABLE pairs AS SELECT l.id AS lid, p.id AS pn FROM chats l JOIN wa.lid_pn_mapping m ON l.jid = m.lid || '@lid' JOIN chats p ON p.jid = m.phone_number || '@s.whatsapp.net';

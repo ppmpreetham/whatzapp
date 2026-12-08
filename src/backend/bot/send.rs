@@ -4,13 +4,16 @@ use std::sync::{Arc, Mutex};
 use wacore::proto_helpers::build_reaction_message;
 use whatsapp_rust::prelude::*;
 
+use super::file;
 use super::react::apply;
 use super::receipts::status;
 use crate::backend::event::{emit, since_epoch, Event};
+use crate::backend::kind::Kind;
 use crate::backend::model::{Row, State, EVERYONE, ME};
 use crate::backend::quote::Quote;
 use crate::storage::messages::{self, PAGE};
 
+static BUSY: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static ASKED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 fn context(client: &Client, quote: &Quote) -> wa::ContextInfo {
@@ -22,25 +25,83 @@ fn context(client: &Client, quote: &Quote) -> wa::ContextInfo {
     ctx
 }
 
-pub async fn deliver(client: &Client, chat: String, text: String, id: String, quote: Option<Quote>, mentions: Vec<String>) {
-    log::info!("sending to {chat}");
-    let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return log::error!("send: bad jid {chat} or id {id}") };
+pub async fn enqueue(client: &Arc<Client>, chat: String, text: String, id: String, quote: Option<Quote>, mentions: Vec<String>) {
+    let row = Row { quote, mentions, ..Row::sending(id, text) };
+    messages::save(&mut [Event::Message { chat, name: String::new(), row }]);
+    drain(client).await;
+}
+
+pub enum Fault {
+    Wait(String),
+    Fail(String),
+}
+
+impl Fault {
+    pub fn new(client: &Client, transient: bool, why: String) -> Self {
+        if transient || !client.is_logged_in() { Self::Wait(why) } else { Self::Fail(why) }
+    }
+}
+
+fn words(client: &Client, quote: Option<Quote>, mentions: Vec<String>, text: String) -> wa::Message {
     let everyone = mentions.iter().any(|m| m == EVERYONE);
     let tagged = quote.as_ref().map(|q| context(client, q)).or_else(|| (!mentions.is_empty()).then(wa::ContextInfo::default)).map(|mut ctx| {
         ctx.mentioned_jid = mentions.into_iter().filter(|m| m != EVERYONE).collect();
         ctx.non_jid_mentions = everyone.then_some(1);
         ctx
     });
-    let request = SendRequest::new(&to, tagged.map_or_else(|| wa::Message::text(text.as_str()), |ctx| wa::Message::text_with_context(text.as_str(), ctx))).with_options(SendOptions::default().with_message_id(message_id));
-    let row = Row { mine: true, text, id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::None, quote, ..Row::default() };
-    messages::save(&mut [Event::Message { chat: chat.clone(), name: String::new(), row }]);
-    match client.send(request).await {
-        Ok(_) => {
-            log::info!("sent to {to}");
-            status(&chat, &id, State::Sent);
-        }
-        Err(e) => log::error!("send to {to} failed: {e}"),
+    tagged.map_or_else(|| wa::Message::text(text.as_str()), |ctx| wa::Message::text_with_context(text.as_str(), ctx))
+}
+
+async fn transmit(client: &Client, chat: &str, row: Row) -> Result<(), Fault> {
+    let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&row.id)) else { return Err(Fault::Fail("bad jid or id".into())) };
+    let message = match row.kind {
+        Kind::Text => words(client, row.quote, row.mentions, row.text),
+        kind => file::body(client, kind, row.text, row.media.unwrap_or_default()).await?,
+    };
+    let sent = client.send(SendRequest::new(&to, message).with_options(SendOptions::default().with_message_id(message_id))).await;
+    sent.map(drop).map_err(|e| Fault::new(client, matches!(e, SendError::Client(_) | SendError::NotLoggedIn | SendError::Iq(_)), e.to_string()))
+}
+
+struct Turn(String);
+
+impl Turn {
+    fn take(chat: &str) -> Option<Self> {
+        BUSY.lock().ok()?.insert(chat.into()).then(|| Self(chat.into()))
     }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        if let Ok(mut busy) = BUSY.lock() {
+            busy.remove(&self.0);
+        }
+    }
+}
+
+pub async fn drain(client: &Arc<Client>) {
+    for chat in messages::waiting() {
+        tokio::spawn(line(Arc::clone(client), chat));
+    }
+}
+
+async fn line(client: Arc<Client>, chat: String) {
+    let Some(_turn) = Turn::take(&chat) else { return };
+    while let Some(row) = messages::unsent(&chat) {
+        let id = row.id.clone();
+        match transmit(&client, &chat, row).await {
+            Ok(()) => status(&chat, &id, State::Sent),
+            Err(Fault::Wait(why)) => return log::warn!("send to {chat} waits: {why}"),
+            Err(Fault::Fail(why)) => {
+                log::error!("send to {chat} failed: {why}");
+                status(&chat, &id, State::Failed);
+            }
+        }
+    }
+}
+
+pub async fn resend(client: &Arc<Client>, chat: &str, id: &str) {
+    status(chat, id, State::Sending);
+    drain(client).await;
 }
 
 pub async fn react(client: &Client, chat: String, id: String, mine: bool, emoji: String) {

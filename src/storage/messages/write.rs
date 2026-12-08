@@ -1,7 +1,7 @@
 use rusqlite::params;
 
 use crate::backend::event::Event;
-use crate::backend::model::DELETED;
+use crate::backend::model::{State, DELETED};
 use crate::backend::poll::{pack, SEP};
 use crate::storage::db::chats;
 
@@ -12,16 +12,19 @@ const SAVED: u8 = 2;
 const EDIT: &str = "UPDATE messages SET text = ?3, edited = 1 WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2";
 const REVOKE: &str = "UPDATE messages SET text = ?3, kind = 0, w = 0, h = 0, size = 0, mime = '', hash = '', desc = X'', name = '' WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2";
 const FORGET: &str = "DELETE FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2";
+const OUTBOX: &str = "INSERT OR REPLACE INTO outbox(chat, id, mentions, key) VALUES(?1, ?2, ?3, ?4)";
+const UNOUTBOX: &str = "DELETE FROM outbox WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const SEEN: &str = "INSERT OR IGNORE INTO seen(chat, id, who) SELECT id, ?2, ?3 FROM chats WHERE jid = ?1";
 const THUMB: &str = "INSERT OR IGNORE INTO thumbs(hash, bytes) VALUES(?1, ?2)";
-const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, w, h, size, mime, hash, desc, who, src, name) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15 FROM messages WHERE chat = ?1 HAVING ?4 = '' OR NOT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND id = ?4)";
+const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, w, h, size, mime, hash, desc, who, src, name, state) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16 FROM messages WHERE chat = ?1 HAVING ?4 = '' OR NOT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND id = ?4)";
 const LINK: &str = "INSERT OR REPLACE INTO links(chat, id, url, title, descr, hash) VALUES(?1, ?2, ?3, ?4, ?5, ?6)";
 const POLL: &str = "INSERT OR IGNORE INTO polls(chat, id, options, secret, creator, most) VALUES(?1, ?2, ?3, ?4, ?5, ?6)";
 const VOTE: &str = "INSERT INTO votes(chat, poll, voter, ts, payload, iv) SELECT id, ?2, ?3, ?4, ?5, ?6 FROM chats WHERE jid = ?1 ON CONFLICT(chat, poll, voter) DO UPDATE SET ts = excluded.ts, payload = excluded.payload, iv = excluded.iv WHERE excluded.ts >= votes.ts";
 const TALLIED: &str = "UPDATE polls SET votes = ?3 WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const QUOTE: &str = "INSERT OR REPLACE INTO quotes(chat, id, qid, qfrom, qkind, qtext, qhash) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)";
 const PIN: &str = "UPDATE messages SET pin = ?3 WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
-const STATE: &str = "UPDATE messages SET state = MAX(state, ?3) WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
+const STATE: &str = "UPDATE messages SET state = ?3 WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
+const STATE_OF: &str = "SELECT state FROM messages WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const REACT: &str = "INSERT OR REPLACE INTO reactions(chat, id, by, emoji) SELECT id, ?2, ?3, ?4 FROM chats WHERE jid = ?1";
 const UNREACT: &str = "DELETE FROM reactions WHERE id = ?2 AND by = ?3 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const CHAT_FLAGS: &str = "UPDATE chats SET unread = COALESCE(?2, unread), archived = COALESCE(?3, archived), pinned = COALESCE(?4, pinned), muted = COALESCE(?5, muted) WHERE jid = ?1";
@@ -36,8 +39,12 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                 let (id, stored): (i64, String) = tx.query_row(CHAT, params![&*chat, given, PUSH], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 *name = stored;
                 let m = row.media.as_ref();
-                let at = params![id, row.mine, row.text, row.id, row.ts as i64, row.kind as u8, m.map_or(0, |m| m.w), m.map_or(0, |m| m.h), m.map_or(0, |m| m.size as i64), m.map_or("", |m| m.mime.as_str()), m.map_or("", |m| m.hash.as_str()), m.map_or(&[][..], |m| m.desc.as_slice()), row.by, row.from, m.map_or("", |m| m.name.as_str())];
+                let at = params![id, row.mine, row.text, row.id, row.ts as i64, row.kind as u8, m.map_or(0, |m| m.w), m.map_or(0, |m| m.h), m.map_or(0, |m| m.size as i64), m.map_or("", |m| m.mime.as_str()), m.map_or("", |m| m.hash.as_str()), m.map_or(&[][..], |m| m.desc.as_slice()), row.by, row.from, m.map_or("", |m| m.name.as_str()), row.state as u8];
                 tx.execute(APPEND, at)?;
+                let key = m.map_or(&[][..], |m| m.key.as_slice());
+                if !row.mentions.is_empty() || !key.is_empty() {
+                    tx.execute(OUTBOX, params![id, row.id, row.mentions.join(SEP), key])?;
+                }
                 if let Some(m) = m.filter(|m| !m.hash.is_empty() && !m.thumb.is_empty()) {
                     tx.execute(THUMB, params![m.hash, m.thumb])?;
                 }
@@ -92,13 +99,18 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                     tx.execute(REVOKE, params![&*chat, &*id, DELETED])?;
                 } else {
                     tx.execute(FORGET, params![&*chat, &*id])?;
+                    tx.execute(UNOUTBOX, params![&*chat, &*id])?;
                 }
             }
             Event::Seen { chat, id, who } => {
                 tx.execute(SEEN, params![&*chat, &*id, &*who])?;
             }
             Event::Status { chat, id, state } => {
-                tx.execute(STATE, params![&*chat, &*id, *state as u8])?;
+                let now = tx.query_row(STATE_OF, params![&*chat, &*id], |r| r.get(0)).ok().and_then(State::from_repr).unwrap_or_default();
+                tx.execute(STATE, params![&*chat, &*id, now.advance(*state) as u8])?;
+                if state.sent() {
+                    tx.execute(UNOUTBOX, params![&*chat, &*id])?;
+                }
             }
             _ => {}
         }

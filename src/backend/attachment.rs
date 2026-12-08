@@ -17,6 +17,8 @@ pub struct Attachment {
     pub view: (String, String),
 }
 
+const LIMIT: u64 = 2 * 1024 * 1024 * 1024;
+
 pub fn scratch() -> PathBuf {
     let dir = std::env::temp_dir().join("whatzapp");
     std::fs::create_dir_all(&dir).ok();
@@ -30,6 +32,10 @@ pub fn clear(path: &str) {
 }
 
 impl Attachment {
+    pub const fn fits(&self) -> bool {
+        self.size <= LIMIT
+    }
+
     pub fn offer(path: String) {
         emit(Event::Picked(Self::open(path)));
     }

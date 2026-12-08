@@ -43,6 +43,8 @@ pub enum Event {
 
 pub enum Outgoing {
     Text { chat: String, text: String, id: String, quote: Option<Quote>, mentions: Vec<String> },
+    Resend { chat: String, id: String },
+    Cancel { chat: String, id: String },
     Older { chat: String, loaded: usize },
     Avatars(Vec<String>),
     Download { chat: String, id: String },
@@ -77,9 +79,17 @@ pub fn since_epoch() -> std::time::Duration {
 
 pub fn send(chat: &str, text: &str, quote: Option<Quote>, mentions: Vec<String>) {
     let id = fresh();
-    let row = Row { mine: true, text: text.into(), id: id.clone(), ts: since_epoch().as_secs(), pin: false, media: None, state: State::Pending, quote: quote.clone(), ..Row::default() };
+    let row = Row { quote: quote.clone(), ..Row::sending(id.clone(), text.into()) };
     emit(Event::Message { chat: chat.into(), name: String::new(), row });
     queue(Outgoing::Text { chat: chat.into(), text: text.into(), id, quote, mentions });
+}
+
+pub fn cancel(chat: &str, id: &str) {
+    queue(Outgoing::Cancel { chat: chat.into(), id: id.into() });
+}
+
+pub fn resend(chat: &str, id: &str) {
+    queue(Outgoing::Resend { chat: chat.into(), id: id.into() });
 }
 
 pub fn forward(chat: &str, id: &str, to: &str) {

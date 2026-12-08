@@ -74,6 +74,7 @@ pub(super) const MINE: u16 = 1;
 pub const LINK: u32 = 4;
 pub(super) const BASE: u64 = 1 << 32;
 pub(super) const TAIL_AT: usize = 0;
+const FAILED: Rgba = Rgba { r: 0.94, g: 0.27, b: 0.27, a: 1.0 };
 pub(super) const STATE_AT: usize = 1;
 pub(super) const PIN_AT: usize = 2;
 pub(super) const LAST_AT: usize = 3;
@@ -341,7 +342,8 @@ impl ItemPainter for Style {
         let spare: &[char] = if alone { &[' ', '\n', FIGURE] } else { &[' ', '\n'] };
         let widest = (0..lines.count()).fold(0.0f32, |w, i| w.max(sink.text_width(lines.line(rec.text, i).trim_end_matches(spare), FONT)));
         let state = State::from_repr(d[STATE_AT]).unwrap_or_default();
-        let ticked = mine && state > State::Pending;
+        let ticked = mine && state.sent();
+        let unsent = mine && state == State::Sending;
         let mut digits = [0u8; 5];
         let stamp = match u32::from_le_bytes(d[TS_AT..EDIT_AT].try_into().unwrap_or_default()) {
             0 => "",
@@ -358,7 +360,7 @@ impl ItemPainter for Style {
         let (rise, scale) = pop(&d);
         let (bw, bh) = (w * scale, h * scale);
         let (bx, by) = (x + (w - bw) * 0.5, y + rise + (h - bh) * 0.5);
-        let alpha = if state == State::Pending { 0.4 } else { 1.0 };
+        let alpha = if unsent { 0.4 } else { 1.0 };
         let (base, ink) = if mine { (self.mine, self.mine_ink) } else { (self.theirs, self.ink) };
         let (fill, ink) = (base.opacity(alpha), ink.opacity(alpha));
         let quiet = ink.opacity(QUIET);
@@ -430,7 +432,11 @@ impl ItemPainter for Style {
             self.links.borrow_mut().insert(rec.id, hot);
         }
         let (end, last) = if bare { (bx + bw - (INSET + 12.0) * scale, by + bh - (INSET + 15.0) * scale) } else { (bx + bw - PAD_X * scale, by + bh - self.base(rec) * scale) };
-        let dim = if bare { Rgba::new(1.0, 1.0, 1.0, 0.9 * alpha) } else { quiet };
+        let dim = match (state, bare) {
+            (State::Failed, _) => FAILED,
+            (_, true) => Rgba::new(1.0, 1.0, 1.0, 0.9 * alpha),
+            _ => quiet,
+        };
         let span = (if ticked { TICKS } else { 0.0 } + stamp_w) * scale;
         if bare && !stamp.is_empty() {
             sink.round(Rect::new(end - span - 6.0 * scale, last - 9.0 * scale, span + 12.0 * scale, 18.0 * scale), 9.0 * scale, Rgba::new(0.0, 0.0, 0.0, 0.45));

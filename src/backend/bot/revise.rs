@@ -30,6 +30,10 @@ pub async fn edit(client: &Client, chat: String, id: String, text: String) {
     }
 }
 
+pub fn cancel(chat: String, id: String) {
+    publish(Event::Deleted { chat, id, everyone: false });
+}
+
 pub async fn delete(client: &Client, chat: String, id: String, everyone: bool) {
     let (Ok(to), Some(Stored { mine, who: from, .. })) = (chat.parse::<Jid>(), messages::stored(&chat, &id)) else { return };
     let sender = from.parse::<Jid>().ok();

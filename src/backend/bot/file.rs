@@ -1,4 +1,5 @@
 use std::io::Cursor;
+use std::sync::Arc;
 
 use image::ImageFormat;
 use sha2::{Digest, Sha256};
@@ -7,14 +8,14 @@ use whatsapp_rust::prelude::*;
 use whatsapp_rust::upload::{UploadOptions, UploadResponse};
 
 use super::publish;
-use super::receipts::status;
-use crate::backend::event::{since_epoch, Event};
+use super::send::{drain, Fault};
+use crate::backend::event::Event;
 use crate::backend::kind::Kind;
 use crate::backend::media::Media;
 use crate::backend::wave;
-use crate::backend::model::{Row, State};
+use crate::backend::model::Row;
 use crate::backend::attachment::clear;
-use crate::storage::media::{keep, save};
+use crate::storage::media::{full, keep, kept, save};
 use crate::utils;
 
 macro_rules! fill {
@@ -83,29 +84,37 @@ fn message(kind: Kind, up: UploadResponse, mime: String, name: String, caption: 
     message
 }
 
-pub async fn deliver(client: &Client, chat: String, path: String, caption: String, id: String) {
+pub async fn enqueue(client: &Arc<Client>, chat: String, path: String, caption: String, id: String) {
     let Ok(bytes) = tokio::fs::read(&path).await else { return log::error!("send: cannot read {path}") };
     clear(&path);
     let (name, mime, hash) = (utils::file_name(&path), utils::mime(&path), utils::hex(&Sha256::digest(&bytes)));
-    let (kind, upload) = kind_of(&mime);
+    let (kind, _) = kind_of(&mime);
+    let mut key = [0u8; 32];
+    if getrandom::fill(&mut key).is_err() {
+        return log::error!("send: no randomness for {path}");
+    }
     let (levels, secs) = if kind == Kind::Audio { wave::read(&path).unwrap_or_default() } else { (Vec::new(), 0) };
     let sight = if kind == Kind::Image { preview(&bytes) } else { (0, 0, Vec::new()) };
-    let media = Media { name: name.clone(), size: bytes.len() as u64, mime: mime.clone(), hash: hash.clone(), w: if kind == Kind::Audio { secs } else { sight.0 }, h: sight.1, thumb: levels.clone(), ..Media::default() };
+    let media = Media { name: name.clone(), size: bytes.len() as u64, mime, hash: hash.clone(), w: if kind == Kind::Audio { secs } else { sight.0 }, h: sight.1, thumb: levels, key: key.to_vec(), ..Media::default() };
     match kind {
         Kind::Image => save(&hash, &bytes).map(drop),
-        Kind::Document | Kind::Audio | Kind::Video => keep(&hash, &name, &bytes).map(drop),
-        _ => None,
+        _ => keep(&hash, &name, &bytes).map(drop),
     };
-    let text = if kind == Kind::Audio { String::new() } else { caption.clone() };
-    let row = Row { mine: true, kind, text, id: id.clone(), ts: since_epoch().as_secs(), media: kind.attached().then_some(media), state: State::Pending, ..Row::default() };
-    publish(Event::Message { chat: chat.clone(), name: String::new(), row });
-    let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&id)) else { return log::error!("send: bad jid {chat} or id {id}") };
-    let sent = match client.upload(bytes, upload, UploadOptions::default()).await {
-        Ok(up) => client.send(SendRequest::new(&to, message(kind, up, mime, name, caption, sight, (levels, secs))).with_options(SendOptions::default().with_message_id(message_id))).await.map(|_| ()).map_err(|e| e.to_string()),
-        Err(e) => Err(e.to_string()),
+    let text = if kind == Kind::Audio { String::new() } else { caption };
+    let row = Row { kind, media: Some(media), ..Row::sending(id, text) };
+    publish(Event::Message { chat, name: String::new(), row });
+    drain(client).await;
+}
+
+pub async fn body(client: &Client, kind: Kind, caption: String, media: Media) -> Result<wa::Message, Fault> {
+    let path = if kind == Kind::Image { full(&media.hash) } else { kept(&media.hash, &media.name) };
+    let bytes = match path {
+        Some(path) => tokio::fs::read(path).await.map_err(|e| Fault::Fail(e.to_string()))?,
+        None => return Err(Fault::Fail("stored file is missing".into())),
     };
-    match sent {
-        Ok(()) => status(&chat, &id, State::Sent),
-        Err(e) => log::error!("send file to {to} failed: {e}"),
-    }
+    let (_, upload) = kind_of(&media.mime);
+    let sight = if kind == Kind::Image { preview(&bytes) } else { (0, 0, Vec::new()) };
+    let options = <[u8; 32]>::try_from(media.key.as_slice()).map_or_else(|_| UploadOptions::new(), |key| UploadOptions::new().with_media_key(key));
+    let up = client.upload(bytes, upload, options).await.map_err(|e| Fault::new(client, false, e.to_string()))?;
+    Ok(message(kind, up, media.mime, media.name, caption, sight, (media.thumb, media.w)))
 }

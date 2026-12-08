@@ -24,6 +24,8 @@ pub struct Kin {
     seen: Vec<String>,
     status: Option<&'static str>,
     forwardable: bool,
+    resendable: bool,
+    unsent: bool,
 }
 
 #[derive(Clone)]
@@ -45,7 +47,10 @@ pub fn kin(i: usize, list: &List<VecSource, Style>, chat: &str) -> Option<Kin> {
     let id = style.keys.get(&record)?.clone();
     let group = utils::is_group(chat);
     let seen = if live && group { messages::seen(chat, &id) } else { Vec::new() };
-    let status = live.then(|| match (group, State::from_repr(message.data.get(STATE_AT).copied().unwrap_or(0))) {
+    let state = State::from_repr(message.data.get(STATE_AT).copied().unwrap_or(0));
+    let unsent = matches!(state, Some(State::Sending | State::Failed));
+    let status = live.then(|| match (group, state) {
+        (_, Some(State::Failed)) => "Not sent",
         (true, _) => "Not seen yet",
         (_, Some(State::Read)) => "Read",
         (_, Some(State::Delivered)) => "Delivered",
@@ -53,20 +58,28 @@ pub fn kin(i: usize, list: &List<VecSource, Style>, chat: &str) -> Option<Kin> {
         _ => "Sending",
     });
     let forwardable = plain(&message.text) != DELETED && messages::stored(chat, &id).is_some_and(|row| matches!(row.kind, Kind::Text | Kind::Image | Kind::Video | Kind::Gif | Kind::Document | Kind::Audio | Kind::Sticker));
-    Some(Kin { chat: chat.into(), id, revocable: live, editable: live && !rich && !message.text.is_empty(), seen, status, forwardable })
+    Some(Kin { chat: chat.into(), id, revocable: live && !unsent, editable: live && !unsent && !rich && !message.text.is_empty(), seen, status, forwardable, resendable: live && state == Some(State::Failed), unsent: live && unsent })
 }
 
 impl Kin {
     fn delete(&self, everyone: bool) {
-        event::delete(&self.chat, &self.id, everyone);
+        if self.unsent {
+            event::cancel(&self.chat, &self.id);
+        } else {
+            event::delete(&self.chat, &self.id, everyone);
+        }
+    }
+
+    fn resend(&self) {
+        event::resend(&self.chat, &self.id);
     }
 }
 
 #[component]
 pub fn Menu(spot: Spot, menu: Signal<Option<Spot>>, open: Signal<Option<Anchor>>, edit: Signal<Option<(String, String)>>, forward: Signal<Option<(String, String)>>) {
     let (react, text, kin) = (spot.anchor.is_some(), spot.text, spot.kin);
-    let (copy, quote, forget, revoke, pass) = (text.clone(), kin.clone(), kin.clone(), kin.clone(), kin.clone());
-    let rows = 2 + usize::from(spot.anchor.is_some()) + usize::from(kin.editable) + usize::from(kin.revocable) + usize::from(kin.status.is_some()) + usize::from(kin.forwardable);
+    let (copy, quote, forget, revoke, pass, retry) = (text.clone(), kin.clone(), kin.clone(), kin.clone(), kin.clone(), kin.clone());
+    let rows = 2 + usize::from(kin.resendable) + usize::from(spot.anchor.is_some()) + usize::from(kin.editable) + usize::from(kin.revocable) + usize::from(kin.status.is_some()) + usize::from(kin.forwardable);
     let (left, top) = (spot.x.min(spot.bound.0 - WIDTH).max(0.0), spot.y.min(spot.bound.1 - 8.0 - ROW * rows as f32).max(0.0));
     let shut = move |w: &mut blenderui::Window| {
         menu.set(None);
@@ -97,11 +110,12 @@ pub fn Menu(spot: Spot, menu: Signal<Option<Spot>>, open: Signal<Option<Anchor>>
                         </div>
                     }
                 }}
+                {if kin.resendable { rsx! { <div class={ITEM} onClick={move |_, w, cx| { retry.resend(); shut(w); cx.stop_propagation(); }}>"Resend"</div> } } else { rsx! { <div /> } }}
                 {if react { rsx! { <div class={ITEM} onClick={move |_, w, cx| { if let Some(s) = menu.update_untracked(Option::take) { open.set(s.anchor); } shut(w); cx.stop_propagation(); }}>"React"</div> } } else { rsx! { <div /> } }}
                 <div class={ITEM} onClick={move |_, w, cx| { w.write_clipboard(&copy); shut(w); cx.stop_propagation(); }}>"Copy"</div>
                 {if kin.forwardable { rsx! { <div class={ITEM} onClick={move |_, w, cx| { forward.set(Some((pass.chat.clone(), pass.id.clone()))); shut(w); cx.stop_propagation(); }}>"Forward"</div> } } else { rsx! { <div /> } }}
                 {if kin.editable { rsx! { <div class={ITEM} onClick={move |_, w, cx| { edit.set(Some((quote.id.clone(), text.clone()))); w.focus_input("composer"); shut(w); cx.stop_propagation(); }}>"Edit"</div> } } else { rsx! { <div /> } }}
-                <div class={ITEM} onClick={move |_, w, cx| { forget.delete(false); shut(w); cx.stop_propagation(); }}>"Delete for me"</div>
+                <div class={ITEM} onClick={move |_, w, cx| { forget.delete(false); shut(w); cx.stop_propagation(); }}>{if kin.unsent { "Cancel send" } else { "Delete for me" }}</div>
                 {if kin.revocable { rsx! { <div class={ITEM} onClick={move |_, w, cx| { revoke.delete(true); shut(w); cx.stop_propagation(); }}>"Delete for everyone"</div> } } else { rsx! { <div /> } }}
             </div>
         </div>

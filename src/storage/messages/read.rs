@@ -117,6 +117,28 @@ pub fn before(jid: &str, loaded: usize, limit: usize) -> Vec<Row> {
     chats().and_then(older).unwrap_or_default()
 }
 
+const UNSENT: &str = "SELECT c.jid, m.id, m.text, q.qid, q.qfrom, q.qkind, q.qtext, n.mentions, n.key, m.kind, m.w, m.h, m.size, m.mime, m.hash, m.name, t.bytes FROM messages m JOIN chats c ON c.id = m.chat LEFT JOIN quotes q ON q.chat = m.chat AND q.id = m.id LEFT JOIN outbox n ON n.chat = m.chat AND n.id = m.id LEFT JOIN thumbs t ON t.hash = m.hash WHERE m.mine = 1 AND m.state = ?1 AND c.jid = ?2 AND m.id <> '' ORDER BY m.ts, m.id LIMIT 1";
+const WAITING: &str = "SELECT DISTINCT c.jid FROM messages m JOIN chats c ON c.id = m.chat WHERE m.mine = 1 AND m.state = ?1 AND m.id <> ''";
+
+pub fn waiting() -> Vec<String> {
+    let all = |db: Connection| {
+        let mut found = db.prepare(WAITING)?;
+        found.query_map([State::Sending as u8], |r| r.get(0))?.collect()
+    };
+    chats().and_then(all).unwrap_or_default()
+}
+
+pub fn unsent(chat: &str) -> Option<Row> {
+    let found = |r: &rusqlite::Row| {
+        let quote = r.get::<_, Option<String>>(3)?.map(|id| Ok::<_, rusqlite::Error>(Quote { id, from: r.get(4)?, kind: Kind::from_repr(r.get(5)?).unwrap_or_default(), text: r.get(6)?, media: None })).transpose()?;
+        let mentions = r.get::<_, Option<String>>(7)?.map(|all| all.split(SEP).map(str::to_owned).collect()).unwrap_or_default();
+        let kind = Kind::from_repr(r.get(9)?).unwrap_or_default();
+        let media = Media { w: r.get(10)?, h: r.get(11)?, size: r.get::<_, i64>(12)? as u64, mime: r.get(13)?, hash: r.get(14)?, name: r.get(15)?, thumb: r.get::<_, Option<Vec<u8>>>(16)?.unwrap_or_default(), key: r.get::<_, Option<Vec<u8>>>(8)?.unwrap_or_default(), ..Media::default() };
+        Ok(Row { mine: true, kind, id: r.get(1)?, text: r.get(2)?, quote, mentions, media: kind.attached().then_some(media), ..Row::default() })
+    };
+    chats().ok()?.query_row(UNSENT, params![State::Sending as u8, chat], found).ok()
+}
+
 pub struct Stored {
     pub hash: String,
     pub desc: Vec<u8>,

@@ -161,7 +161,7 @@ pub fn pin(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, on: bool) {
 }
 
 pub fn status(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, state: State) {
-    flag(chats, cx, jid, id, |d| d[STATE_AT] = d[STATE_AT].max(state as u8));
+    flag(chats, cx, jid, id, |d| d[STATE_AT] = State::from_repr(d[STATE_AT]).unwrap_or_default().advance(state) as u8);
 }
 
 pub fn rename(chats: &mut Chats, cx: &mut App, jid: &str, name: &str) {
