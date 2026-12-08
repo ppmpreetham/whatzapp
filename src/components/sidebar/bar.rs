@@ -16,7 +16,7 @@ pub fn Bar(hub: Hub) {
                 Tab::Archived => rsx! { <Archive hub={hub} back={true} /> },
                 _ => rsx! { <div class="flex gap-2 ml-2 mr-[18px] mb-2"><Chip hub={hub} tab={Tab::All} /><Chip hub={hub} tab={Tab::Unread} /><Chip hub={hub} tab={Tab::Groups} /></div> },
             }}
-            {if archived > 0 && tab != Tab::Archived { rsx! { <Archive hub={hub} back={false} /> } } else { rsx! { <div /> } }}
+            {(archived > 0 && tab != Tab::Archived).then(|| rsx! { <Archive hub={hub} back={false} /> })}
         </div>
     }
 }

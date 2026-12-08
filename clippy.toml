@@ -1,1 +1,7 @@
 msrv = "1.88.0"
+pass-by-value-size-limit = 512
+enum-variant-size-threshold = 1024
+max-struct-bools = 6
+max-fn-params-bools = 4
+too-many-lines-threshold = 150
+too-many-arguments-threshold = 8

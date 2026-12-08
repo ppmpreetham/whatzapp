@@ -35,8 +35,7 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
 
     rsx! {
         <div class="absolute bottom-0 left-0 right-[10px] flex flex-col px-4 pt-2 pb-4">
-            {match quoted {
-                Some((who, line)) => rsx! {
+            {quoted.map(|(who, line)| rsx! {
                     <div class="flex items-center gap-2 mb-2 pl-3.5 pr-1 py-1.5 rounded-xl bg-[color:var(--wz-surface)]">
                         <div class="flex-1 min-w-0 flex flex-col">
                             <span class="truncate text-xs font-bold text-[color:var(--wz-accent)]">{who}</span>
@@ -44,9 +43,7 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
                         </div>
                         <div class="shrink-0 size-8 rounded-full flex items-center justify-center cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| { if edit.with(Option::is_some) { draft.set(String::new()); } edit.set(None); reply.set(None); w.repaint(); }}><img src="public/icons/close.svg" width="16" height="16" /></div>
                     </div>
-                },
-                None => rsx! { <div /> },
-            }}
+            })}
             <div class="flex items-end gap-2">
             <Shortcodes draft={draft} list={list} inbox={inbox} chat={chat} />
             <Emoji pick={Pick::Draft(draft, "composer")} right={false} />

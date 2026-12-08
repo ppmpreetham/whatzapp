@@ -54,7 +54,7 @@ pub fn Forward(hub: Hub) {
                     <div class={if count > 0 { "h-9 px-4 rounded-full flex items-center text-sm cursor-pointer text-white bg-[color:var(--wz-accent)]" } else { "h-9 px-4 rounded-full flex items-center text-sm text-[color:var(--wz-muted)] bg-[color:var(--wz-chip)]" }} onClick={move |_, w, _| {
                         if let Some((chat, id)) = hub.forward.get() {
                             if id.is_empty() {
-                                let (to, people): (Option<String>, Vec<String>) = hub.inbox.with(|c| (c.list.get(hub.selected.get()).map(|c| c.jid.clone()), c.list.iter().filter(|c| picked.with(|p| p.contains(&c.jid))).map(|c| card::build(&c.name, utils::user(&c.jid))).collect()));
+                                let (to, people): (Option<String>, Vec<String>) = hub.inbox.with(|c| (c.jid(hub.selected.get()), c.list.iter().filter(|c| picked.with(|p| p.contains(&c.jid))).map(|c| card::build(&c.name, utils::user(&c.jid))).collect()));
                                 to.iter().for_each(|to| event::share(to, &people));
                             } else {
                                 picked.with(|p| p.iter().for_each(|to| event::forward(&chat, &id, to)));

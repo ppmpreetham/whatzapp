@@ -40,21 +40,11 @@ pub fn Ring(hub: Hub, call: Call, peer_image: Option<Arc<Image>>, own_image: Opt
             <div class="shrink-0 px-6 pt-5 pb-3 flex flex-col items-center">
                 <span class="max-w-full truncate text-base font-medium">{name}</span>
                 <span class="text-sm text-[color:var(--wz-muted)]">{status(phase)}</span>
-                {if video == Video::On && filter != Filter::Normal {
-                    rsx! { <span class="text-xs text-[color:var(--wz-muted)]">{<&str>::from(filter)}</span> }
-                } else {
-                    rsx! { <div /> }
-                }}
+                {(video == Video::On && filter != Filter::Normal).then(|| rsx! { <span class="text-xs text-[color:var(--wz-muted)]">{<&str>::from(filter)}</span> })}
             </div>
             <div class="relative flex-1 min-h-0 flex items-center justify-center">
-                {match peer_image {
-                    Some(image) => rsx! { {img().size_full().class("object-contain").image(image)} },
-                    None => rsx! { <div /> },
-                }}
-                {match own_image {
-                    Some(image) => rsx! { <div class="absolute bottom-3 right-3 w-1/4 aspect-[4/3] rounded-lg overflow-hidden">{img().size_full().class("object-contain").image(image)}</div> },
-                    None => rsx! { <div /> },
-                }}
+                {peer_image.map(|image| rsx! { {img().size_full().class("object-contain").image(image)} })}
+                {own_image.map(|image| rsx! { <div class="absolute bottom-3 right-3 w-1/4 aspect-[4/3] rounded-lg overflow-hidden">{img().size_full().class("object-contain").image(image)}</div> })}
             </div>
             <div class="shrink-0 py-5 flex items-center justify-center gap-3">
                 {match phase {
@@ -64,16 +54,12 @@ pub fn Ring(hub: Hub, call: Call, peer_image: Option<Arc<Image>>, own_image: Opt
                             <Round icon={icon(if muted { "public/icons/call/mute.svg" } else { "public/icons/call/mic.svg" })} tone={tone(!muted)} act={Act::Mute} />
                             <Round icon={icon("public/icons/call/noise.svg")} tone={tone(noise)} act={Act::Noise} />
                             <Round icon={icon("public/icons/call/video.svg")} tone={tone(video == Video::On)} act={Act::Video} />
-                            {if video == Video::On {
-                                rsx! {
+                            {(video == Video::On).then(|| rsx! {
                                     <div class="flex items-center gap-3">
                                         <Round icon={icon("public/icons/call/screen.svg")} tone={tone(screen)} act={Act::Screen} />
                                         <Round icon={icon("public/icons/call/filter.svg")} tone={tone(filter != Filter::Normal)} act={Act::Filter} />
                                     </div>
-                                }
-                            } else {
-                                rsx! { <div /> }
-                            }}
+                                })}
                         </div>
                     },
                 }}

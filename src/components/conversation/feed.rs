@@ -57,8 +57,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
                  menu.set(Some(Spot { x: e.position.x.0 - at.origin.x, y: e.position.y.0 - at.origin.y, text, anchor, kin, bound: (at.size.width, at.size.height) }));
                  w.repaint();
              }}>
-            {match thread {
-                Some(thread) => rsx! { {variable_list(&thread)
+            {thread.map(|thread| rsx! { {variable_list(&thread)
                     .on_item_click(select)
                     .on_item_hit(move |i, part, list| if let Some(jid) = &hitting {
                         match part {
@@ -93,22 +92,11 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
                     .on_part_hover(move |part| if pointing.get() != (part != 0) { pointing.set(part != 0) })
                     .on_copy(copy)
                     .on_view_change(move |info| if let (0, Some(jid)) = (info.range.start, &jid) { event::older(jid, info.count) })
-                    .size_full()} },
-                None => rsx! { <div /> },
-            }}
-            {match open.get() {
-                Some(_) => rsx! { <Dock open={open} /> },
-                None => rsx! { <div /> },
-            }}
-            {match ballot.get() {
-                Some(poll) => rsx! { <Ballot poll={poll} shown={ballot} /> },
-                None => rsx! { <div /> },
-            }}
+                    .size_full()} })}
+            {open.get().is_some().then(|| rsx! { <Dock open={open} /> })}
+            {ballot.get().map(|poll| rsx! { <Ballot poll={poll} shown={ballot} /> })}
             {...presence(open_card.get(), move || modal(shown, open_card))}
-            {match menu.get() {
-                Some(spot) => rsx! { <Menu spot={spot} menu={menu} open={open} edit={edit} forward={forward} /> },
-                None => rsx! { <div /> },
-            }}
+            {menu.get().map(|spot| rsx! { <Menu spot={spot} menu={menu} open={open} edit={edit} forward={forward} /> })}
         </div>
     }
 }

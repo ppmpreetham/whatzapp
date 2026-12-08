@@ -66,20 +66,20 @@ fn people(text: &str) -> wa::Message {
     message
 }
 
-fn words(client: &Client, quote: Option<Quote>, mentions: Vec<String>, text: String) -> wa::Message {
+fn words(client: &Client, quote: Option<&Quote>, mentions: &[String], text: &str) -> wa::Message {
     let everyone = mentions.iter().any(|m| m == EVERYONE);
-    let tagged = quote.as_ref().map(|q| context(client, q)).or_else(|| (!mentions.is_empty()).then(wa::ContextInfo::default)).map(|mut ctx| {
-        ctx.mentioned_jid = mentions.into_iter().filter(|m| m != EVERYONE).collect();
+    let tagged = quote.map(|q| context(client, q)).or_else(|| (!mentions.is_empty()).then(wa::ContextInfo::default)).map(|mut ctx| {
+        ctx.mentioned_jid = mentions.iter().filter(|m| *m != EVERYONE).cloned().collect();
         ctx.non_jid_mentions = everyone.then_some(1);
         ctx
     });
-    tagged.map_or_else(|| wa::Message::text(text.as_str()), |ctx| wa::Message::text_with_context(text.as_str(), ctx))
+    tagged.map_or_else(|| wa::Message::text(text), |ctx| wa::Message::text_with_context(text, ctx))
 }
 
 async fn transmit(client: &Client, chat: &str, row: Row) -> Result<(), Fault> {
     let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&row.id)) else { return Err(Fault::Fail("bad jid or id".into())) };
     let message = match row.kind {
-        Kind::Text => words(client, row.quote, row.mentions, row.text),
+        Kind::Text => words(client, row.quote.as_ref(), &row.mentions, &row.text),
         Kind::Contact => people(&row.text),
         kind => file::body(client, kind, row.text, row.media.unwrap_or_default()).await?,
     };
@@ -98,26 +98,11 @@ async fn transmit(client: &Client, chat: &str, row: Row) -> Result<(), Fault> {
     result
 }
 
-fn offline(error: &SendError) -> bool {
+const fn offline(error: &SendError) -> bool {
     match error {
-        SendError::Client(_) | SendError::NotLoggedIn => true,
-        SendError::Iq(IqError::Timeout | IqError::NotConnected | IqError::Socket(_) | IqError::Disconnected(_) | IqError::InternalChannelClosed | IqError::ClientState(_)) => true,
+        SendError::Client(_) | SendError::NotLoggedIn | SendError::Iq(IqError::Timeout | IqError::NotConnected | IqError::Socket(_) | IqError::Disconnected(_) | IqError::InternalChannelClosed | IqError::ClientState(_)) => true,
         SendError::Iq(IqError::ServerError { code, .. }) => *code >= 500,
         _ => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_connection_trouble_waits() {
-        assert!(offline(&SendError::NotLoggedIn));
-        assert!(offline(&SendError::Iq(IqError::Timeout)));
-        assert!(offline(&SendError::Iq(IqError::NotConnected)));
-        assert!(!offline(&SendError::InvalidRequest("bad".into())));
-        assert!(!offline(&SendError::Iq(IqError::UnexpectedResponseType { got: None })));
     }
 }
 
@@ -192,5 +177,19 @@ pub async fn older(client: &Arc<Client>, chat: String, loaded: usize) {
         }
     } else {
         emit(Event::Older { chat, rows, loaded });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_connection_trouble_waits() {
+        assert!(offline(&SendError::NotLoggedIn));
+        assert!(offline(&SendError::Iq(IqError::Timeout)));
+        assert!(offline(&SendError::Iq(IqError::NotConnected)));
+        assert!(!offline(&SendError::InvalidRequest("bad".into())));
+        assert!(!offline(&SendError::Iq(IqError::UnexpectedResponseType { got: None })));
     }
 }

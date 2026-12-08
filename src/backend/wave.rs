@@ -3,14 +3,14 @@ use std::fs::File;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::DecoderOptions;
 use symphonia::core::formats::FormatOptions;
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
 const BARS: usize = 64;
 
 pub fn read(path: &str) -> Option<(Vec<u8>, u32)> {
-    let stream = MediaSourceStream::new(Box::new(File::open(path).ok()?), Default::default());
+    let stream = MediaSourceStream::new(Box::new(File::open(path).ok()?), MediaSourceStreamOptions::default());
     let mut format = symphonia::default::get_probe().format(&Hint::new(), stream, &FormatOptions::default(), &MetadataOptions::default()).ok()?.format;
     let track = format.default_track()?;
     let (id, rate) = (track.id, track.codec_params.sample_rate?);

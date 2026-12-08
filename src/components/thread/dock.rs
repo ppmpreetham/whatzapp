@@ -86,9 +86,7 @@ pub fn Dock(open: Signal<Option<Anchor>>) {
             <div class={if more.get() { "absolute" } else { "absolute h-0 overflow-hidden" }} style={format!("left:{sheet_left}px;top:{sheet_top}px")} onClick={move |_, _, cx| cx.stop_propagation()}>
                 <Picker pick={Pick::React(open)} group={group} query={query} field={SharedString::from("react")} />
             </div>
-            {match more.get() {
-                true => rsx! { <div /> },
-                false => rsx! {
+            {(!more.get()).then(|| rsx! {
                 <motion.div class="absolute flex" style={format!("left:{left}px;top:{top}px")}
                     initial={{ scale: 0.6, opacity: 0, y: 12 }}
                     animate={{ scale: 1, opacity: 1, y: 0, transition: { type: "spring", stiffness: 520, damping: 26 } }}
@@ -109,13 +107,9 @@ pub fn Dock(open: Signal<Option<Anchor>>) {
                         <img src="public/icons/plus.svg" width="20" height="20" />
                     </div>
                     </div>
-                    {match near.get() {
-                        Some(i) => rsx! { <div class="absolute px-3 py-1.5 rounded-[15px] text-xs font-medium text-white bg-[#1b1f23]" style={format!("top:-50px;left:{}px", EDGE + PITCH * i as f32 + 18.0 + shift(i) - f32::midpoint(EMOJI[i].1.len() as f32 * GLYPH, TAG))}>{EMOJI[i].1}</div> },
-                        None => rsx! { <div /> },
-                    }}
+                    {near.get().map(|i| rsx! { <div class="absolute px-3 py-1.5 rounded-[15px] text-xs font-medium text-white bg-[#1b1f23]" style={format!("top:-50px;left:{}px", EDGE + PITCH * i as f32 + 18.0 + shift(i) - f32::midpoint(EMOJI[i].1.len() as f32 * GLYPH, TAG))}>{EMOJI[i].1}</div> })}
                 </motion.div>
-                },
-            }}
+            })}
         </div>
     }
 }

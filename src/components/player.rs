@@ -62,10 +62,7 @@ pub fn Clip(path: SharedString, autoplay: bool) {
                  }
              }}>
             <div class="flex-1 min-h-0 flex items-center justify-center p-6 cursor-pointer" onClick={move |_, w, _| { run(!playing); w.repaint(); }}>
-                {match clip.get() {
-                    Some(c) => rsx! { {video().video(c).size_full()} },
-                    None => rsx! { <div /> },
-                }}
+                {clip.get().map(|c| rsx! { {video().video(c).size_full()} })}
             </div>
             <div class="shrink-0 h-14 px-6 flex items-center gap-4 text-white">
                 <div class="size-9 rounded-full flex items-center justify-center cursor-pointer bg-white/15" onClick={move |_, w, _| { run(!playing); w.repaint(); }}>

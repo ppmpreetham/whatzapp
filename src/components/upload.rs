@@ -12,7 +12,7 @@ use crate::hub::Hub;
 use crate::{icons, theme, utils};
 
 fn send(hub: Hub) {
-    let jid = hub.inbox.with(|c| c.list.get(hub.selected.get()).map(|c| c.jid.clone()));
+    let jid = hub.jid();
     if let Some(jid) = jid {
         for file in hub.upload.get().iter().filter(|f| f.fits()) {
             event::file(&jid, &file.path, file.caption.trim());

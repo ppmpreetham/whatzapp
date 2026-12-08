@@ -22,11 +22,7 @@ pub fn Settings(hub: Hub) {
                 <div class="w-48 shrink-0 flex flex-col gap-1 p-3 border-r bg-[color:var(--wz-surface)]" style="border-color:var(--wz-border)">
                     <div class="px-2 pb-2 text-xs text-[color:var(--wz-muted)]">"Options"</div>
                     <div class="relative flex flex-col gap-1">
-                        {if glide {
-                            rsx! { <div class={format!("absolute left-0 right-0 top-0 h-8 rounded-md bg-[color:var(--wz-chip)] transition-all duration-150 translate-y-[{}px] {}", hot.get().unwrap_or(tab.get()) * PITCH, if hot.get().is_some() { "opacity-100" } else { "opacity-0" })} /> }
-                        } else {
-                            rsx! { <div /> }
-                        }}
+                        {(glide).then(|| rsx! { <div class={format!("absolute left-0 right-0 top-0 h-8 rounded-md bg-[color:var(--wz-chip)] transition-all duration-150 translate-y-[{}px] {}", hot.get().unwrap_or_else(|| tab.get()) * PITCH, if hot.get().is_some() { "opacity-100" } else { "opacity-0" })} /> })}
                         {for (at, name) in TABS.into_iter().enumerate() {
                             <div class={if tab.get() == at { "relative h-8 px-2 flex items-center rounded-md text-sm cursor-pointer bg-[color:var(--wz-chip)]" } else if glide { "relative h-8 px-2 flex items-center rounded-md text-sm cursor-pointer" } else { "relative h-8 px-2 flex items-center rounded-md text-sm cursor-pointer transition-[background-color] duration-150 hover:bg-[color:var(--wz-chip)]" }}
                                  onHover={move |on, _, _| if *on { hot.set(Some(at)) } else if hot.get() == Some(at) { hot.set(None) }}

@@ -44,10 +44,7 @@ pub fn General(hub: Hub) {
                     }}
                 </div>
             </div>
-            {match unlocked {
-                true => rsx! { <Sample kind={hub.embed.get()} /> },
-                false => rsx! { <div /> },
-            }}
+            {unlocked.then(|| rsx! { <Sample kind={hub.embed.get()} /> })}
         </div>
     }
 }

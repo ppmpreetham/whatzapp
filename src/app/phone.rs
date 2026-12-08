@@ -19,10 +19,7 @@ impl Render for Phone {
         let Screen { call, peer, own } = screen.get();
         rsx! {
             <html class="size-full">
-                {match call {
-                    Some(call) => rsx! { <Ring hub={hub} call={call} peer_image={peer} own_image={own} /> },
-                    None => rsx! { <div /> },
-                }}
+                {call.map(|call| rsx! { <Ring hub={hub} call={call} peer_image={peer} own_image={own} /> })}
             </html>
         }
     }

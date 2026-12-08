@@ -105,7 +105,7 @@ pub fn draw(sink: &mut dyn PaintSink, at: Rect, clip: &Audio, k: f32, ink: Rgba,
         sink.round(Rect::new(track.x + n as f32 * pitch, line - tall / 2.0, pitch * 0.55, tall), pitch * 0.275, if lit { ink } else { ink.opacity(0.5) });
     }
     sink.round(Rect::new(track.x + reach - 5.0 * k, line - 5.0 * k, 10.0 * k, 10.0 * k), 5.0 * k, WHITE);
-    sink.text(track.x, mid + 12.0 * k, &clock(seen.unwrap_or(clip.total())), SMALL * k, quiet);
+    sink.text(track.x, mid + 12.0 * k, &clock(seen.unwrap_or_else(|| clip.total())), SMALL * k, quiet);
 }
 
 pub fn seek(i: usize, list: &mut List<VecSource, Style>, permille: u32) -> Option<f32> {

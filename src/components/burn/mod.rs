@@ -60,7 +60,7 @@ fn page(width: u32, height: u32, background: [f32; 3], qr: Option<(Vec<u8>, usiz
 
 pub struct Sim {
     size: (f32, f32),
-    sim: (u32, u32),
+    grid: (u32, u32),
     _page: Texture,
     page_id: i32,
     edge: RenderTarget,
@@ -96,7 +96,7 @@ impl Sim {
         let level = |t: usize| ((sim.0 >> t).max(1), (sim.1 >> t).max(1));
         Some(Self {
             size: (width, height),
-            sim,
+            grid: sim,
             page_id: page_tex.0,
             _page: page_tex,
             edge: target(sim.0, sim.1, TargetFormat::Rgba8)?,
@@ -133,7 +133,7 @@ impl Sim {
         let dt = dt.clamp(0.0, 0.05);
         let (w, h) = self.size;
         let aspect = w / h;
-        let sim = self.sim;
+        let sim = self.grid;
 
         if self.frames < 3 {
             draw(Some(&self.edge), &self.fx_edge, &[self.page_id], &[1.3 / w, 1.3 / h, 1.0 / sim.0 as f32, 1.0 / sim.1 as f32]);

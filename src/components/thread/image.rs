@@ -30,7 +30,7 @@ pub struct Picture {
 }
 
 impl Picture {
-    pub fn full(&self) -> bool {
+    pub const fn full(&self) -> bool {
         !self.file.is_empty()
     }
 
