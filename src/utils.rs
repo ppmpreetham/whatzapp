@@ -26,7 +26,7 @@ pub fn is_group(jid: &str) -> bool {
 /// initial or ?
 #[must_use]
 pub fn initial(name: &str) -> String {
-    name.chars().next().map_or_else(|| '?'.to_string(), |c| c.to_uppercase().to_string())
+    name.chars().find(|c| c.is_alphanumeric()).or_else(|| name.chars().next()).map_or_else(|| '?'.to_string(), |c| c.to_uppercase().to_string())
 }
 
 /// the number or name before the server and device
