@@ -8,14 +8,12 @@ use crate::backend::event::{self, since_epoch};
 use crate::backend::kind::Kind;
 use crate::backend::model::{State, DELETED};
 use crate::components::dot::Dot;
+use crate::components::popup::{height, popup, ROW, WIDTH};
 use crate::storage::messages;
 use crate::utils;
 
-const WIDTH: f32 = 192.0;
-const ROW: f32 = 36.0;
 const LINE: f32 = 24.0;
 const SHOWN: usize = 5;
-const ITEM: &str = "px-3 py-2 text-sm cursor-pointer hover:bg-[color:var(--wz-chip)]";
 
 #[derive(Clone)]
 pub struct Kin {
@@ -28,6 +26,7 @@ pub struct Kin {
     forwardable: bool,
     resendable: bool,
     unsent: bool,
+    place: Option<String>,
 }
 
 #[derive(Clone)]
@@ -38,6 +37,7 @@ pub struct Spot {
     pub anchor: Option<Anchor>,
     pub kin: Kin,
     pub bound: (f32, f32),
+    pub live: bool,
 }
 
 #[must_use]
@@ -71,7 +71,7 @@ pub fn kin(i: usize, list: &List<VecSource, Style>, chat: &str) -> Option<Kin> {
         }, String::new())],
     };
     let forwardable = plain(&message.text) != DELETED && messages::stored(chat, &id).is_some_and(|row| matches!(row.kind, Kind::Text | Kind::Image | Kind::Video | Kind::Gif | Kind::Document | Kind::Audio | Kind::Sticker));
-    Some(Kin { chat: chat.into(), id, revocable: live && !unsent, editable: live && !unsent && !rich && !message.text.is_empty(), seen, info, forwardable, resendable: live && state == Some(State::Failed), unsent: live && unsent })
+    Some(Kin { chat: chat.into(), id, revocable: live && !unsent, editable: live && !unsent && !rich && !message.text.is_empty(), seen, info, forwardable, resendable: live && state == Some(State::Failed), unsent: live && unsent, place: style.kept(record).map(str::to_owned) })
 }
 
 impl Kin {
@@ -88,51 +88,98 @@ impl Kin {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Act {
+    Resend,
+    React,
+    Copy,
+    Place,
+    Forward,
+    Edit,
+    Forget,
+    Revoke,
+}
+
+impl Act {
+    const fn danger(self) -> bool {
+        matches!(self, Self::Forget | Self::Revoke)
+    }
+
+    const fn label(self, unsent: bool) -> &'static str {
+        match (self, unsent) {
+            (Self::Resend, _) => "Resend",
+            (Self::React, _) => "React",
+            (Self::Copy, _) => "Copy",
+            (Self::Place, _) => "Show in folder",
+            (Self::Forward, _) => "Forward",
+            (Self::Edit, _) => "Edit",
+            (Self::Forget, true) => "Cancel send",
+            (Self::Forget, false) => "Delete for me",
+            (Self::Revoke, _) => "Delete for everyone",
+        }
+    }
+
+    fn run(self, spot: &Spot, w: &mut blenderui::Window, open: Signal<Option<Anchor>>, edit: Signal<Option<(String, String)>>, forward: Signal<Option<(String, String)>>) {
+        let kin = &spot.kin;
+        match self {
+            Self::Resend => kin.resend(),
+            Self::React => open.set(spot.anchor.clone()),
+            Self::Copy => w.write_clipboard(&spot.text),
+            Self::Place => kin.place.iter().for_each(|place| utils::locate(place)),
+            Self::Forward => forward.set(Some((kin.chat.clone(), kin.id.clone()))),
+            Self::Edit => {
+                edit.set(Some((kin.id.clone(), spot.text.clone())));
+                w.focus_input("composer");
+            }
+            Self::Forget => kin.delete(false),
+            Self::Revoke => kin.delete(true),
+        }
+    }
+}
+
+#[must_use]
+pub fn opened(menu: Signal<Option<Spot>>) -> bool {
+    menu.with(|m| m.as_ref().is_some_and(|s| s.live))
+}
+
+pub fn shut(menu: Signal<Option<Spot>>) {
+    menu.update(|m| m.iter_mut().for_each(|s| s.live = false));
+}
+
 #[component]
 pub fn Menu(spot: Spot, menu: Signal<Option<Spot>>, open: Signal<Option<Anchor>>, edit: Signal<Option<(String, String)>>, forward: Signal<Option<(String, String)>>) {
-    let (react, text, kin) = (spot.anchor.is_some(), spot.text, spot.kin);
-    let (copy, quote, forget, revoke, pass, retry) = (text.clone(), kin.clone(), kin.clone(), kin.clone(), kin.clone(), kin.clone());
-    let rows = 2 + usize::from(kin.resendable) + usize::from(spot.anchor.is_some()) + usize::from(kin.editable) + usize::from(kin.revocable) + usize::from(kin.forwardable);
+    let kin = &spot.kin;
+    let rows: Vec<(Act, &'static str, bool)> = [(kin.resendable, Act::Resend), (spot.anchor.is_some(), Act::React), (true, Act::Copy), (kin.place.is_some(), Act::Place), (kin.forwardable, Act::Forward), (kin.editable, Act::Edit), (true, Act::Forget), (kin.revocable, Act::Revoke)]
+        .into_iter()
+        .filter_map(|(on, act)| on.then_some((act, act.label(kin.unsent), act.danger())))
+        .collect();
     let head = if kin.seen.is_empty() { 0.0 } else { ROW } + if kin.info.is_empty() { 0.0 } else { 12.0 + LINE * kin.info.len() as f32 };
-    let (left, top) = (spot.x.min(spot.bound.0 - WIDTH).max(0.0), spot.y.min(spot.bound.1 - 8.0 - ROW * rows as f32 - head).max(0.0));
-    let shut = move |w: &mut blenderui::Window| {
-        menu.set(None);
-        w.repaint();
+    let (left, top) = (spot.x.min(spot.bound.0 - WIDTH).max(0.0), spot.y.min(spot.bound.1 - 8.0 - head - height(rows.len())).max(0.0));
+    let top_rows = rsx! {
+        <>
+            {(!(kin.seen.is_empty())).then(|| rsx! {
+                <div class="h-9 px-3 flex items-center gap-2 border-b" style="border-color:var(--wz-border)">
+                    <div class="flex items-center">
+                        {for (at, jid) in kin.seen.iter().take(SHOWN).enumerate() {
+                            <Dot jid={jid.clone()} size={24.0} style={format!("border:2px solid var(--wz-surface);margin-left:{}px", if at == 0 { 0 } else { -8 })} />
+                        }}
+                        {(kin.seen.len() > SHOWN).then(|| rsx! { <span class="size-6 shrink-0 rounded-full border-2 flex items-center justify-center text-[10px] bg-[color:var(--wz-chip)]" style="border-color:var(--wz-surface);margin-left:-8px">{format!("+{}", kin.seen.len() - SHOWN)}</span> })}
+                    </div>
+                    <span class="text-xs text-[color:var(--wz-muted)]">{format!("Seen by {}", kin.seen.len())}</span>
+                </div>
+            })}
+            {(!(kin.info.is_empty())).then(|| rsx! {
+                <div class="px-3 py-1.5 flex flex-col border-b" style="border-color:var(--wz-border)">
+                    {for (name, at) in kin.info.iter() {
+                        <div class="h-6 flex items-center justify-between gap-2 text-xs"><span class="text-[color:var(--wz-muted)]">{*name}</span><span>{at.clone()}</span></div>
+                    }}
+                </div>
+            })}
+        </>
     };
 
-    rsx! {
-        <div class="absolute inset-0 z-20 pointer-events-none">
-            <div class="absolute w-48 py-1 rounded-lg border bg-[color:var(--wz-surface)] pointer-events-auto" style={format!("left:{left}px;top:{top}px;border-color:var(--wz-border)")}>
-                {(!(kin.seen.is_empty())).then(|| rsx! {
-                        <div class="h-9 px-3 flex items-center gap-2 border-b" style="border-color:var(--wz-border)">
-                            <div class="flex items-center">
-                                {for (at, jid) in kin.seen.iter().take(SHOWN).enumerate() {
-                                    <Dot jid={jid.clone()} size={24.0} style={format!("border:2px solid var(--wz-surface);margin-left:{}px", if at == 0 { 0 } else { -8 })} />
-                                }}
-                                {if kin.seen.len() > SHOWN {
-                                    rsx! { <span class="size-6 shrink-0 rounded-full border-2 flex items-center justify-center text-[10px] bg-[color:var(--wz-chip)]" style="border-color:var(--wz-surface);margin-left:-8px">{format!("+{}", kin.seen.len() - SHOWN)}</span> }
-                                } else {
-                                    rsx! { <span /> }
-                                }}
-                            </div>
-                            <span class="text-xs text-[color:var(--wz-muted)]">{format!("Seen by {}", kin.seen.len())}</span>
-                        </div>
-                    })}
-                {(!(kin.info.is_empty())).then(|| rsx! {
-                        <div class="px-3 py-1.5 flex flex-col border-b" style="border-color:var(--wz-border)">
-                            {for (name, at) in kin.info {
-                                <div class="h-6 flex items-center justify-between gap-2 text-xs"><span class="text-[color:var(--wz-muted)]">{name}</span><span>{at}</span></div>
-                            }}
-                        </div>
-                    })}
-                {(kin.resendable).then(|| rsx! { <div class={ITEM} onClick={move |_, w, cx| { retry.resend(); shut(w); cx.stop_propagation(); }}>"Resend"</div> })}
-                {(react).then(|| rsx! { <div class={ITEM} onClick={move |_, w, cx| { if let Some(s) = menu.update_untracked(Option::take) { open.set(s.anchor); } shut(w); cx.stop_propagation(); }}>"React"</div> })}
-                <div class={ITEM} onClick={move |_, w, cx| { w.write_clipboard(&copy); shut(w); cx.stop_propagation(); }}>"Copy"</div>
-                {(kin.forwardable).then(|| rsx! { <div class={ITEM} onClick={move |_, w, cx| { forward.set(Some((pass.chat.clone(), pass.id.clone()))); shut(w); cx.stop_propagation(); }}>"Forward"</div> })}
-                {(kin.editable).then(|| rsx! { <div class={ITEM} onClick={move |_, w, cx| { edit.set(Some((quote.id.clone(), text.clone()))); w.focus_input("composer"); shut(w); cx.stop_propagation(); }}>"Edit"</div> })}
-                <div class={ITEM} onClick={move |_, w, cx| { forget.delete(false); shut(w); cx.stop_propagation(); }}>{if kin.unsent { "Cancel send" } else { "Delete for me" }}</div>
-                {(kin.revocable).then(|| rsx! { <div class={ITEM} onClick={move |_, w, cx| { revoke.delete(true); shut(w); cx.stop_propagation(); }}>"Delete for everyone"</div> })}
-            </div>
-        </div>
-    }
+    popup((left, top), (spot.x - left, spot.y - top), Some(top_rows.into_any_element()), rows, move |act, w, _| {
+        menu.with(|m| m.iter().for_each(|spot| act.run(spot, w, open, edit, forward)));
+        shut(menu);
+    })
 }
