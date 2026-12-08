@@ -5,6 +5,7 @@ use blenderui::vlist::{ItemSource, VecSource};
 
 use super::image::arrived;
 use super::mention;
+use super::reply::reached;
 use super::sticker;
 use super::style::plain;
 use super::rows::{append, revised, shrink, Revision, balloted, mark, new_thread, prepend, restyled, tallied, Thread};
@@ -285,10 +286,12 @@ pub fn wanted(chats: &mut Chats) -> Vec<String> {
 
 pub fn older(chats: &mut Chats, cx: &mut App, jid: &str, rows: &[Row], loaded: usize) {
     if let Some(chat) = chats.get_mut(jid) {
-        let base = chat.thread.update(cx, |state, cx| {
+        let (base, pending) = chat.thread.update(cx, |state, cx| {
             cx.notify();
-            (state.source.len() == loaded).then(|| prepend(state, rows))
+            let base = (state.source.len() == loaded).then(|| prepend(state, rows));
+            (base, reached(state))
         });
+        pending.into_iter().for_each(|(id, shown)| event::reach(&chat.jid, &id, shown));
         rows.iter().for_each(|r| chat.meet(&r.from, &r.by));
         if let Some(base) = base {
             chat.ids.extend(rows.iter().enumerate().filter(|(_, r)| !r.id.is_empty()).map(|(i, r)| (r.id.clone(), base + i as u64)));

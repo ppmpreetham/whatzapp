@@ -49,7 +49,7 @@ pub fn picture(media: Option<&Media>, id: &str, kind: Kind) -> Option<Picture> {
     let wide = if loose { sticker::SIZE } else { WIDE };
     let h = if media.w * media.h == 0 { wide } else { (wide * media.h as f32 / media.w as f32).min(TALL) };
     let file = if video { kept(&media.hash, &media.name) } else { full(&media.hash) }.unwrap_or_default();
-    let still = |sharp: bool| (if sharp { plain(&media.hash) } else { thumb(&media.hash) }).filter(|_| media.cached).unwrap_or_default();
+    let still = |sharp: bool| media.cached.then(|| if sharp { plain(&media.hash) } else { thumb(&media.hash) }).flatten().unwrap_or_default();
     let (preview, poster) = (if file.is_empty() { still(loose) } else { String::new() }, if video { still(true) } else { String::new() });
     let tag = if media.size == 0 { String::new() } else { utils::size(media.size) };
     Some(Picture { id: id.into(), tag, w: wide, h, loading: false, done: 0, loose, video, gif: kind == Kind::Gif, file, preview, poster })

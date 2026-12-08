@@ -6,7 +6,6 @@ use super::attachment::Attachment;
 use super::call::{Act, Call, Side};
 use super::model::{Row, State};
 use super::quote::Quote;
-use crate::storage::messages::PAGE;
 
 pub enum Event {
     Qr(String),
@@ -47,7 +46,8 @@ pub enum Outgoing {
     Text { chat: String, text: String, id: String, quote: Option<Quote>, mentions: Vec<String> },
     Resend { chat: String, id: String },
     Cancel { chat: String, id: String },
-    Older { chat: String, loaded: usize, count: usize },
+    Reach { chat: String, id: String, loaded: usize },
+    Older { chat: String, loaded: usize },
     Avatars(Vec<String>),
     Download { chat: String, id: String },
     React { chat: String, id: String, mine: bool, emoji: String },
@@ -94,6 +94,10 @@ pub fn resend(chat: &str, id: &str) {
     queue(Outgoing::Resend { chat: chat.into(), id: id.into() });
 }
 
+pub fn reach(chat: &str, id: &str, loaded: usize) {
+    queue(Outgoing::Reach { chat: chat.into(), id: id.into(), loaded });
+}
+
 pub fn forward(chat: &str, id: &str, to: &str) {
     queue(Outgoing::Forward { chat: chat.into(), id: id.into(), to: to.into() });
 }
@@ -115,11 +119,7 @@ pub fn call(act: Act) {
 }
 
 pub fn older(chat: &str, loaded: usize) {
-    before(chat, loaded, PAGE as usize);
-}
-
-pub fn before(chat: &str, loaded: usize, count: usize) {
-    queue(Outgoing::Older { chat: chat.into(), loaded, count });
+    queue(Outgoing::Older { chat: chat.into(), loaded });
 }
 
 pub fn read(chat: &str) {

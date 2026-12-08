@@ -118,8 +118,14 @@ pub async fn react(client: &Client, chat: String, id: String, mine: bool, emoji:
     }
 }
 
-pub async fn older(client: &Arc<Client>, chat: String, loaded: usize, count: usize) {
-    let rows = messages::before(&chat, loaded, count);
+pub fn reach(chat: String, id: &str, loaded: usize) {
+    if let Some(at) = messages::position(&chat, id).filter(|at| *at >= loaded) {
+        emit(Event::Older { rows: messages::before(&chat, loaded, at + 1 - loaded), chat, loaded });
+    }
+}
+
+pub async fn older(client: &Arc<Client>, chat: String, loaded: usize) {
+    let rows = messages::before(&chat, loaded, PAGE as usize);
     if rows.is_empty() {
         let first = messages::oldest(&chat).filter(|(_, _, ts)| ASKED.lock().is_ok_and(|mut asked| asked.insert(format!("{chat}:{ts}"))));
         if let (Some((id, mine, ts)), Ok(jid)) = (first, chat.parse::<Jid>()) {

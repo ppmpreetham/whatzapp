@@ -29,6 +29,6 @@ pub use image::{download, zoom};
 pub use menu::{kin, Kin, Menu, Spot};
 pub use rows::{Revision, Thread};
 pub use poll::{OPTION, VOTES};
-pub use reply::{jump, target, PART as REPLY};
+pub use reply::{jump, reach, target, PART as REPLY};
 pub use style::{copy, plain, reveal, select, LINK};
 pub use visit::visit;

@@ -50,10 +50,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Image { chat, id, path } => inbox.update(|c| arrive(c, cx, &chat, &id, path)),
         Event::Avatar { chat, path } => inbox.update(|c| avatar(c, cx, &chat, path)),
         Event::Name { chat, name, .. } => inbox.update(|c| rename(c, cx, &chat, &name)),
-        Event::Older { chat, rows, loaded } => {
-            inbox.update(|c| older(c, cx, &chat, &rows, loaded));
-            hub.find.arrive(inbox, hub.selected.get(), cx);
-        }
+        Event::Older { chat, rows, loaded } => inbox.update(|c| older(c, cx, &chat, &rows, loaded)),
         Event::Trim(chat) => inbox.update(|c| trim(c, cx, &chat)),
         Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
         Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
@@ -107,9 +104,9 @@ fn settle(hub: Hub, cx: &mut blenderui::App, messages: bool, cards: bool) {
         event::avatars(jids);
     }
     if cards {
-        let view = hub.inbox.with(|c| filter(c, cx, hub.selected, &hub.query.get(), hub.tab.get(), hub.found.get()));
+        let view = hub.inbox.with(|c| filter(c, cx, hub.selected, &hub.query.get(), hub.tab.get(), hub.reusable(), true));
         if view.is_some() || hub.found.get().is_some() {
-            hub.swap(cx, view);
+            hub.swap(view);
         }
     }
     if messages {

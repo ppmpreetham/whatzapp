@@ -59,12 +59,28 @@ pub fn draw(sink: &mut dyn PaintSink, at: Rect, reply: &Reply, k: f32, (ink, qui
     }
 }
 
-pub fn jump(i: usize, list: &mut List<VecSource, Style>) {
-    let target = list.source.id_at(i).and_then(|r| list.style.replies.get(&r)).map(|r| r.id.clone());
-    let found = target.and_then(|id| list.style.keys.iter().find_map(|(r, key)| (*key == id).then_some(*r))).and_then(|r| list.source.index_of(r));
-    if let Some(at) = found {
+fn locate(list: &List<VecSource, Style>, id: &str) -> Option<usize> {
+    list.style.keys.iter().find_map(|(r, key)| (key == id).then_some(*r)).and_then(|r| list.source.index_of(r))
+}
+
+pub fn reach(list: &mut List<VecSource, Style>, id: String) -> Option<(String, usize)> {
+    list.style.reach = Some(id);
+    reached(list)
+}
+
+pub fn jump(i: usize, list: &mut List<VecSource, Style>) -> Option<(String, usize)> {
+    let id = list.source.id_at(i).and_then(|r| list.style.replies.get(&r)).map(|r| r.id.clone())?;
+    reach(list, id)
+}
+
+pub fn reached(list: &mut List<VecSource, Style>) -> Option<(String, usize)> {
+    let id = list.style.reach.take()?;
+    if let Some(at) = locate(list, &id) {
         reveal(list, at);
+        return None;
     }
+    list.style.reach = Some(id.clone());
+    Some((id, list.source.len()))
 }
 
 pub fn target(i: usize, list: &List<VecSource, Style>, jid: &str) -> Option<Quote> {

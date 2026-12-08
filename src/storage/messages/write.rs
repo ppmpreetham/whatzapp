@@ -30,8 +30,8 @@ const UNREACT: &str = "DELETE FROM reactions WHERE id = ?2 AND by = ?3 AND chat 
 const CHAT_FLAGS: &str = "UPDATE chats SET unread = COALESCE(?2, unread), archived = COALESCE(?3, archived), pinned = COALESCE(?4, pinned), muted = COALESCE(?5, muted) WHERE jid = ?1";
 
 fn write(events: &mut [Event]) -> rusqlite::Result<()> {
-    let mut db = chats()?;
-    let tx = db.transaction()?;
+    let db = chats()?;
+    let tx = db.unchecked_transaction()?;
     for event in events.iter_mut() {
         match event {
             Event::Message { chat, name, row } => {

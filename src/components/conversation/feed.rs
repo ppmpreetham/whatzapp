@@ -70,7 +70,9 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
                             PLAY => if let Some(secs) = listen(i, list, jid) {
                                 beat.animate(beat.get() + 1.0, vars! { duration: secs, ease: "none" });
                             },
-                            REPLY => jump(i, list),
+                            REPLY => if let Some((id, loaded)) = jump(i, list) {
+                                event::reach(jid, &id, loaded);
+                            },
                             n if (SEEK..=SEEK + 1000).contains(&n) => {
                                 held.update_untracked(|h| *h = true);
                                 if let Some(secs) = seek(i, list, n - SEEK) {

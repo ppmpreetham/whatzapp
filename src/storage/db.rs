@@ -1,4 +1,7 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
 
 use rusqlite::Connection;
 use whatsapp_rust::prelude::*;
@@ -83,12 +86,24 @@ pub fn migrate() {
     }
 }
 
+fn wipe(db: &Connection) {
+    let tables: Vec<String> = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").and_then(|mut all| all.query_map([], |r| r.get(0))?.collect()).unwrap_or_default();
+    for table in tables {
+        let _ = db.execute(&format!("DROP TABLE IF EXISTS \"{table}\""), []);
+    }
+    let _ = db.execute_batch("PRAGMA user_version = 0");
+}
+
 pub fn forget() {
-    READY.store(false, Ordering::SeqCst);
-    for (_, file) in FILES {
-        for suffix in SUFFIXES {
-            let _ = std::fs::remove_file(root().join(format!("{file}{suffix}")));
-        }
+    if let Ok(db) = chats() {
+        wipe(&db);
+    }
+    if let Ok(mut ready) = READY.lock() {
+        *ready = false;
+    }
+    EPOCH.fetch_add(1, Ordering::SeqCst);
+    for suffix in SUFFIXES {
+        let _ = std::fs::remove_file(root().join(format!("{SESSION}{suffix}")));
     }
     for folder in ["avatars", "media"] {
         let _ = std::fs::remove_dir_all(dir(folder));
@@ -109,7 +124,12 @@ CREATE TRIGGER messages_fts AFTER INSERT ON messages BEGIN INSERT INTO fts(rowid
 INSERT INTO fts(rowid, text) SELECT chat * 4294967296 + seq, text FROM messages;
 COMMIT;";
 
-static READY: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    static LOCAL: RefCell<Option<(u32, Rc<Connection>)>> = const { RefCell::new(None) };
+}
+
+static EPOCH: AtomicU32 = AtomicU32::new(0);
+static READY: Mutex<bool> = Mutex::new(false);
 
 pub fn index() {
     std::thread::spawn(build);
@@ -124,16 +144,24 @@ pub fn build() {
     });
 }
 
-pub fn chats() -> rusqlite::Result<Connection> {
-    let db = Connection::open(root().join(CHATS))?;
-    if READY.swap(true, Ordering::SeqCst) {
-        db.execute_batch("PRAGMA synchronous=NORMAL")?;
-    } else {
-        db.execute_batch(SCHEMA)?;
-        UPGRADE.iter().for_each(|alter| {
-            let _ = db.execute(alter, []);
-        });
+pub fn chats() -> rusqlite::Result<Rc<Connection>> {
+    let epoch = EPOCH.load(Ordering::SeqCst);
+    if let Some(db) = LOCAL.with_borrow(|slot| slot.as_ref().filter(|(at, _)| *at == epoch).map(|(_, db)| Rc::clone(db))) {
+        return Ok(db);
     }
+    let db = Connection::open(root().join(CHATS))?;
+    db.execute_batch("PRAGMA synchronous=NORMAL")?;
+    if let Ok(mut ready) = READY.lock() {
+        if !*ready {
+            db.execute_batch(SCHEMA)?;
+            UPGRADE.iter().for_each(|alter| {
+                let _ = db.execute(alter, []);
+            });
+            *ready = true;
+        }
+    }
+    let db = Rc::new(db);
+    LOCAL.set(Some((epoch, Rc::clone(&db))));
     Ok(db)
 }
 
@@ -141,5 +169,43 @@ pub fn merge(db: &Connection) {
     let session = root().join(SESSION).to_string_lossy().into_owned();
     if db.execute("ATTACH DATABASE ?1 AS wa", [session]).is_ok() && db.execute_batch(MERGE).is_err() {
         let _ = db.execute_batch("ROLLBACK");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+    use std::time::Instant;
+
+    fn count(db: &Connection) -> i64 {
+        db.query_row("SELECT count(*) FROM chats", [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn one_connection_per_thread_and_forget_wipes_every_thread() {
+        let first = chats().unwrap();
+        assert!(Rc::ptr_eq(&first, &chats().unwrap()), "a thread reuses its connection");
+        first.execute("INSERT INTO chats(jid, name) VALUES('x@s.whatsapp.net', 'x')", []).unwrap();
+
+        let start = Instant::now();
+        (0..1000).for_each(|_| assert_eq!(count(&chats().unwrap()), 1));
+        assert!(start.elapsed().as_millis() < 500, "1000 calls took {:?}", start.elapsed());
+
+        let (ready, hold) = channel();
+        let (go, wait) = channel::<()>();
+        let other = std::thread::spawn(move || {
+            assert_eq!(count(&chats().unwrap()), 1, "another thread sees committed rows");
+            ready.send(()).unwrap();
+            wait.recv().unwrap();
+            let db = chats().unwrap();
+            (count(&db), db.query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0)).unwrap())
+        });
+        hold.recv().unwrap();
+        forget();
+        go.send(()).unwrap();
+        assert_eq!(other.join().unwrap(), (0, 0), "a thread that held a connection reopens onto the fresh schema");
+        assert!(!Rc::ptr_eq(&first, &chats().unwrap()));
+        assert_eq!(count(&chats().unwrap()), 0);
     }
 }

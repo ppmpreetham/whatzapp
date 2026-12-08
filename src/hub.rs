@@ -34,6 +34,7 @@ pub struct Hub {
     pub query: Signal<String>,
     pub tab: Signal<Tab>,
     pub found: Signal<Option<Sidebar>>,
+    spare: Signal<Option<Sidebar>>,
     pub selected: Signal<usize>,
     pub inbox: Signal<Chats>,
     pub find: Find,
@@ -84,6 +85,7 @@ impl Hub {
             query: use_signal(String::new()),
             tab: use_signal(Tab::All),
             found: use_signal(None),
+            spare: use_signal(None),
             selected,
             inbox: use_signal(Chats::new(selected)),
             find: Find::create(),
@@ -120,23 +122,27 @@ impl Hub {
         self.found.get().or_else(|| self.inbox.with(|c| c.sidebar))
     }
 
-    pub fn swap(self, cx: &mut blenderui::App, view: Option<Sidebar>) {
-        if let Some(old) = self.found.get() {
-            cx.release(old);
+    pub fn swap(self, view: Option<Sidebar>) {
+        if let Some(old) = self.found.get().filter(|_| view.is_none()) {
+            self.spare.set(Some(old));
         }
         self.found.set(view);
     }
 
+    pub fn reusable(self) -> Option<Sidebar> {
+        self.found.get().or(self.spare.get())
+    }
+
     pub fn pick(self, tab: Tab, cx: &mut blenderui::App) {
         self.tab.set(tab);
-        let view = self.inbox.with(|c| filter(c, cx, self.selected, &self.query.get(), tab, None));
-        self.swap(cx, view);
+        let view = self.inbox.with(|c| filter(c, cx, self.selected, &self.query.get(), tab, self.reusable(), false));
+        self.swap(view);
     }
 
     pub fn ask(self, text: &str, cx: &mut blenderui::App) {
         self.query.set(text.into());
-        let view = self.inbox.with(|c| filter(c, cx, self.selected, text, self.tab.get(), None));
-        self.swap(cx, view);
+        let view = self.inbox.with(|c| filter(c, cx, self.selected, text, self.tab.get(), self.reusable(), false));
+        self.swap(view);
     }
 
     pub fn reset(self) {

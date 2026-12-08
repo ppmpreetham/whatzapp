@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use std::rc::Rc;
+
 use rusqlite::{params, Connection};
 
 use crate::backend::event::Event;
@@ -74,7 +76,7 @@ pub fn poll(jid: &str, id: &str) -> Option<Poll> {
 
 pub fn ballots(jid: &str, id: &str) -> Vec<(String, Vec<u8>, Vec<u8>)> {
     let sql = "SELECT voter, payload, iv FROM votes WHERE poll = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1) ORDER BY ts, voter";
-    let all = |db: Connection| {
+    let all = |db: Rc<Connection>| {
         let mut found = db.prepare(sql)?;
         found.query_map(params![jid, id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
     };
@@ -82,7 +84,7 @@ pub fn ballots(jid: &str, id: &str) -> Vec<(String, Vec<u8>, Vec<u8>)> {
 }
 
 pub fn tally(jid: &str, id: &str) -> Vec<(String, u32)> {
-    let count = |db: Connection| {
+    let count = |db: Rc<Connection>| {
         let mut found = db.prepare(TALLY)?;
         found.query_map(params![jid, id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     };
@@ -110,7 +112,7 @@ pub fn replay() -> impl Iterator<Item = Event> {
 }
 
 pub fn before(jid: &str, loaded: usize, limit: usize) -> Vec<Row> {
-    let older = |db: Connection| {
+    let older = |db: Rc<Connection>| {
         let id = db.query_row("SELECT id FROM chats WHERE jid = ?1", [jid], |r| r.get(0))?;
         rows(&db, id, limit as u32, loaded)
     };
@@ -120,8 +122,14 @@ pub fn before(jid: &str, loaded: usize, limit: usize) -> Vec<Row> {
 const UNSENT: &str = "SELECT c.jid, m.id, m.text, q.qid, q.qfrom, q.qkind, q.qtext, n.mentions, n.key, m.kind, m.w, m.h, m.size, m.mime, m.hash, m.name, t.bytes FROM messages m JOIN chats c ON c.id = m.chat LEFT JOIN quotes q ON q.chat = m.chat AND q.id = m.id LEFT JOIN outbox n ON n.chat = m.chat AND n.id = m.id LEFT JOIN thumbs t ON t.hash = m.hash WHERE m.mine = 1 AND m.state = ?1 AND c.jid = ?2 AND m.id <> '' ORDER BY m.ts, m.id LIMIT 1";
 const WAITING: &str = "SELECT DISTINCT c.jid FROM messages m JOIN chats c ON c.id = m.chat WHERE m.mine = 1 AND m.state = ?1 AND m.id <> ''";
 
+const POSITION: &str = "SELECT (SELECT COUNT(*) FROM messages n WHERE n.chat = t.chat AND (n.ts, n.seq) > (t.ts, t.seq)) FROM messages t WHERE t.chat = (SELECT id FROM chats WHERE jid = ?1) AND t.id = ?2";
+
+pub fn position(jid: &str, id: &str) -> Option<usize> {
+    chats().ok()?.query_row(POSITION, params![jid, id], |r| r.get::<_, i64>(0)).ok().map(|n| n as usize)
+}
+
 pub fn waiting() -> Vec<String> {
-    let all = |db: Connection| {
+    let all = |db: Rc<Connection>| {
         let mut found = db.prepare(WAITING)?;
         found.query_map([State::Sending as u8], |r| r.get(0))?.collect()
     };

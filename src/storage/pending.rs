@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use rusqlite::{params, Connection};
 
 use super::db::chats;
@@ -11,7 +13,7 @@ pub fn done(key: [&str; 3]) -> rusqlite::Result<()> {
 }
 
 pub fn waiting() -> Vec<([String; 3], Vec<u8>)> {
-    let all = |db: Connection| {
+    let all = |db: Rc<Connection>| {
         let mut rows = db.prepare("SELECT chat, sender, id, notification FROM pending_sync")?;
         rows.query_map([], |r| Ok(([r.get(0)?, r.get(1)?, r.get(2)?], r.get(3)?)))?.collect()
     };

@@ -1,45 +1,27 @@
 use blenderui::prelude::*;
-use blenderui::vlist::ItemSource;
 
 use super::ROUND;
 use crate::backend::event;
-use crate::components::thread::{reveal, Chats};
+use crate::components::thread::{reach, Chats};
 use crate::needle;
 use crate::storage::messages;
 use crate::utils::cx;
 
-fn hits(chats: &Chats, chat: usize, query: &str) -> Vec<usize> {
+fn hits(chats: &Chats, chat: usize, query: &str) -> Vec<String> {
     chats.list.get(chat).map(|c| messages::hits(&c.jid, query)).unwrap_or_default()
-}
-
-fn go(find: Find, chats: &mut Chats, cx: &mut App, chat: usize, offset: usize) {
-    if let Some((jid, thread)) = chats.list.get(chat).map(|c| (c.jid.clone(), c.thread)) {
-        let loaded = thread.read(cx).source.len();
-        if offset >= loaded {
-            find.goal.set(Some(offset));
-            return event::before(&jid, loaded, offset + 1 - loaded);
-        }
-        find.goal.set(None);
-        thread.update(cx, |state, cx| {
-            let len = state.source.len();
-            reveal(state, len.saturating_sub(offset + 1));
-            cx.notify();
-        });
-    }
 }
 
 #[derive(Clone, Copy)]
 pub struct Find {
     pub open: Signal<bool>,
-    hits: Signal<Vec<usize>>,
+    hits: Signal<Vec<String>>,
     at: Signal<usize>,
-    goal: Signal<Option<usize>>,
 }
 
 impl Find {
     #[must_use]
     pub fn create() -> Self {
-        Self { open: use_signal(false), hits: use_signal(Vec::new()), at: use_signal(0), goal: use_signal(None) }
+        Self { open: use_signal(false), hits: use_signal(Vec::new()), at: use_signal(0) }
     }
 
     #[must_use]
@@ -60,7 +42,6 @@ impl Find {
         needle::set("");
         self.hits.set(Vec::new());
         self.at.set(0);
-        self.goal.set(None);
     }
 
     pub fn query(self, inbox: Signal<Chats>, chat: usize, text: &str, cx: &mut App) {
@@ -80,16 +61,13 @@ impl Find {
     }
 
     fn jump(self, inbox: Signal<Chats>, chat: usize, to: usize, cx: &mut App) {
-        if let Some(offset) = self.hits.with(|h| h.get(to).copied()) {
-            self.at.set(to);
-            inbox.update_untracked(|c| go(self, c, cx, chat, offset));
-        }
-    }
-
-    pub fn arrive(self, inbox: Signal<Chats>, chat: usize, cx: &mut App) {
-        if let Some(offset) = self.goal.get() {
-            inbox.update_untracked(|c| go(self, c, cx, chat, offset));
-        }
+        let (Some(id), Some((jid, thread))) = (self.hits.with(|h| h.get(to).cloned()), inbox.with(|c| c.list.get(chat).map(|c| (c.jid.clone(), c.thread)))) else { return };
+        self.at.set(to);
+        let pending = thread.update(cx, |state, cx| {
+            cx.notify();
+            reach(state, id)
+        });
+        pending.into_iter().for_each(|(id, shown)| event::reach(&jid, &id, shown));
     }
 }
 
