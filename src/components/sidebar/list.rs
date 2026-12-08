@@ -76,12 +76,6 @@ pub fn show(list: &mut List<VecSource, Rows>, at: usize, card: &Card) {
     let _ = list.view.appended(1, card.name.len() as u64);
 }
 
-pub fn clear(list: &mut List<VecSource, Rows>) {
-    let count = list.source.len();
-    let bytes = list.source.drain_front(count);
-    list.view.removed(0, count, bytes);
-}
-
 pub fn sync(list: &mut List<VecSource, Rows>, at: usize, card: &Card) {
     if at == list.source.len() {
         show(list, at, card);

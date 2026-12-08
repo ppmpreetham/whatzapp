@@ -1,10 +1,10 @@
-use std::borrow::Cow;
 use std::time::Instant;
 
 use blenderui::prelude::*;
-use blenderui::vlist::{theme_palette, ItemPainter, Lines, Measurer, PaintSink, Palette, Record, Rect, Rgba, SCROLLBAR_WIDTH};
+use blenderui::vlist::{theme_palette, ItemPainter, Lines, PaintSink, Palette, Record, Rect, Rgba, SCROLLBAR_WIDTH};
 
-use crate::components::face;
+use crate::components::face::{self, fit};
+use crate::components::plain;
 use crate::{prefs, theme};
 
 // for testing rn, maybe will standardize later.
@@ -77,41 +77,7 @@ impl Rows {
     }
 }
 
-impl Measurer for Rows {
-    fn font_size(&self) -> f32 {
-        TITLE
-    }
-
-    fn line_height(&self) -> f32 {
-        LINE
-    }
-
-    fn wrap_width(&self, _: &Record<'_>, _: f32) -> f32 {
-        1.0e6
-    }
-
-    fn chrome(&self, _: &Record<'_>) -> f32 {
-        ROW - LINE
-    }
-}
-
-fn fit<'a>(sink: &mut dyn PaintSink, text: &'a str, size: f32, room: f32) -> Cow<'a, str> {
-    if sink.text_width(text, size) <= room {
-        Cow::Borrowed(text)
-    } else {
-        let cut = |k: usize| text.char_indices().nth(k).map_or(text.len(), |(i, _)| i);
-        let (mut lo, mut hi) = (0, text.chars().count());
-        while lo < hi {
-            let mid = (lo + hi).div_ceil(2);
-            if sink.text_width(&format!("{}…", &text[..cut(mid)]), size) <= room {
-                lo = mid;
-            } else {
-                hi = mid - 1;
-            }
-        }
-        Cow::Owned(format!("{}…", &text[..cut(lo)]))
-    }
-}
+plain::rows!(Rows, TITLE, LINE, ROW);
 
 impl ItemPainter for Rows {
     fn palette(&self) -> &Palette {

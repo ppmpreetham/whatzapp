@@ -40,7 +40,7 @@ fn main() {
 
     Application::new().gpu(true).run(|cx| {
         let ui = cx.ui_sender();
-        cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| Demo { ui }))
+        cx.open_window(WindowOptions { titlebar: Some(TitlebarOptions { title: Some("Whatzapp".into()) }), ..WindowOptions::default() }, |_, cx| cx.new(|_| Demo { ui }))
         .unwrap();
     });
 }

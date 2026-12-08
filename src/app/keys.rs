@@ -45,10 +45,11 @@ pub fn handle(e: &KeyDownEvent, w: &mut blenderui::Window, cx: &mut blenderui::A
     if m.control && key == "v" {
         paste::grab();
     }
-    if key == "escape" && (hub.settings.get() || hub.view.get().is_some() || !hub.upload.get().is_empty() || hub.reply.with(Option::is_some) || hub.forward.with(Option::is_some) || hub.poll.get()) {
+    if key == "escape" && (hub.settings.get() || hub.view.get().is_some() || !hub.upload.get().is_empty() || hub.reply.with(Option::is_some) || hub.forward.with(Option::is_some) || hub.poll.get() || hub.roster.open.get()) {
         hub.reply.set(None);
         hub.forward.set(None);
         hub.poll.set(false);
+        hub.roster.open.set(false);
         hub.view.set(None);
         hub.upload.set(Vec::new());
         hub.settings.set(false);

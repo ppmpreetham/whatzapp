@@ -43,6 +43,15 @@ impl Row {
 pub const DELETED: &str = "This message was deleted";
 pub const EVERYONE: &str = "all";
 
+#[derive(Clone, Default)]
+pub struct Member {
+    pub jid: String,
+    pub name: String,
+    pub label: String,
+    pub admin: bool,
+    pub me: bool,
+}
+
 #[derive(Default)]
 pub struct Row {
     pub mine: bool,

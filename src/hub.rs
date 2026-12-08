@@ -12,6 +12,7 @@ use crate::backend::call::Call;
 use crate::backend::quote::Quote;
 use crate::backend::session::Session;
 use crate::components::conversation::{Find, Shortcode};
+use crate::components::roster::Crew;
 use crate::components::sidebar::{filter, Sidebar, Tab};
 use crate::components::thread::Chats;
 use crate::fonts::{self, Phase};
@@ -48,6 +49,7 @@ pub struct Hub {
     pub edit: Signal<Option<(String, String)>>,
     pub forward: Signal<Option<(String, String)>>,
     pub poll: Signal<bool>,
+    pub roster: Crew,
     pub busy: Signal<bool>,
     pub tray: Signal<Option<Tray>>,
     pub screen: Signal<Option<Signal<Screen>>>,
@@ -100,6 +102,7 @@ impl Hub {
             edit: use_signal(None),
             forward: use_signal(None),
             poll: use_signal(false),
+            roster: Crew::create(),
             busy: use_signal(false),
             tray: use_signal(None),
             screen: use_signal(None),
@@ -112,8 +115,13 @@ impl Hub {
         }
     }
 
+    #[must_use]
+    pub fn jid(self) -> Option<String> {
+        self.inbox.with(|c| c.jid(self.selected.get()))
+    }
+
     pub fn open(self, at: usize) {
-        let left = self.inbox.with(|c| c.list.get(self.selected.get()).map(|c| c.jid.clone()));
+        let left = self.jid();
         if at != self.selected.get() {
             left.into_iter().for_each(|jid| emit(Event::Trim(jid)));
         }
@@ -132,7 +140,7 @@ impl Hub {
     }
 
     pub fn reusable(self) -> Option<Sidebar> {
-        self.found.get().or(self.spare.get())
+        self.found.get().or_else(|| self.spare.get())
     }
 
     pub fn pick(self, tab: Tab, cx: &mut blenderui::App) {

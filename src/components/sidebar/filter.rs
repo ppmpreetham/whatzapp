@@ -4,9 +4,10 @@ use blenderui::prelude::*;
 use nucleo::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo::{Config, Matcher, Utf32Str};
 
-use super::list::{clear, new, show};
+use super::list::{new, show};
 use super::tabs::Tab;
 use super::Sidebar;
+use crate::components::plain::clear;
 use crate::components::thread::Chats;
 use crate::utils;
 
