@@ -8,6 +8,7 @@ use whatsapp_rust::{Freshness, IqError};
 use super::{file, group};
 use super::react::apply;
 use super::receipts::status;
+use crate::backend::card::{self, Card};
 use crate::backend::event::{emit, since_epoch, Event};
 use crate::backend::kind::Kind;
 use crate::backend::model::{Row, State, EVERYONE, ME};
@@ -27,8 +28,8 @@ fn context(client: &Client, quote: &Quote) -> wa::ContextInfo {
     ctx
 }
 
-pub async fn enqueue(client: &Arc<Client>, chat: String, text: String, id: String, quote: Option<Quote>, mentions: Vec<String>) {
-    let row = Row { quote, mentions, ..Row::sending(id, text) };
+pub async fn enqueue(client: &Arc<Client>, chat: String, kind: Kind, text: String, id: String, quote: Option<Quote>, mentions: Vec<String>) {
+    let row = Row { kind, quote, mentions, ..Row::sending(id, text) };
     messages::save(&mut [Event::Message { chat, name: String::new(), row }]);
     drain(client).await;
 }
@@ -42,6 +43,27 @@ impl Fault {
     pub fn new(client: &Client, transient: bool, why: String) -> Self {
         if transient || !client.is_logged_in() { Self::Wait(why) } else { Self::Fail(why) }
     }
+}
+
+fn people(text: &str) -> wa::Message {
+    let cards = card::split(text);
+    let title = card::title(&cards);
+    let make = |c: Card| {
+        let mut one = wa::message::ContactMessage::default();
+        one.display_name = Some(c.name);
+        one.vcard = Some(c.vcard);
+        one
+    };
+    let mut message = wa::Message::default();
+    if let [_] = cards.as_slice() {
+        message.contact_message = MessageField::some(cards.into_iter().map(make).next().unwrap_or_default());
+    } else {
+        let mut all = wa::message::ContactsArrayMessage::default();
+        all.display_name = Some(title);
+        all.contacts = cards.into_iter().map(make).collect();
+        message.contacts_array_message = MessageField::some(all);
+    }
+    message
 }
 
 fn words(client: &Client, quote: Option<Quote>, mentions: Vec<String>, text: String) -> wa::Message {
@@ -58,6 +80,7 @@ async fn transmit(client: &Client, chat: &str, row: Row) -> Result<(), Fault> {
     let (Ok(to), Ok(message_id)) = (chat.parse::<Jid>(), MessageId::new(&row.id)) else { return Err(Fault::Fail("bad jid or id".into())) };
     let message = match row.kind {
         Kind::Text => words(client, row.quote, row.mentions, row.text),
+        Kind::Contact => people(&row.text),
         kind => file::body(client, kind, row.text, row.media.unwrap_or_default()).await?,
     };
     let attempt = |message: wa::Message, fresh: Freshness| {

@@ -4,6 +4,8 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
 use super::attachment::Attachment;
 use super::call::{Act, Call, Side};
+use super::card;
+use super::kind::Kind;
 use super::model::{Row, State};
 use super::quote::Quote;
 
@@ -28,6 +30,7 @@ pub enum Event {
     Sync(u32),
     Older { chat: String, rows: Vec<Row>, loaded: usize },
     Trim(String),
+    Open(String, String),
     Backfilled(String),
     Picked(Attachment),
     Pack { id: String, ok: bool },
@@ -43,7 +46,7 @@ pub enum Event {
 }
 
 pub enum Outgoing {
-    Text { chat: String, text: String, id: String, quote: Option<Quote>, mentions: Vec<String> },
+    Text { chat: String, kind: Kind, text: String, id: String, quote: Option<Quote>, mentions: Vec<String> },
     Resend { chat: String, id: String },
     Poll { chat: String, name: String, options: Vec<String>, most: u32 },
     Cancel { chat: String, id: String },
@@ -81,10 +84,20 @@ pub fn since_epoch() -> std::time::Duration {
 }
 
 pub fn send(chat: &str, text: &str, quote: Option<Quote>, mentions: Vec<String>) {
+    post(chat, Kind::Text, text, quote, mentions);
+}
+
+pub fn share(chat: &str, vcards: &[String]) {
+    if !vcards.is_empty() {
+        post(chat, Kind::Contact, &vcards.join(card::SEP), None, Vec::new());
+    }
+}
+
+fn post(chat: &str, kind: Kind, text: &str, quote: Option<Quote>, mentions: Vec<String>) {
     let id = fresh();
-    let row = Row { quote: quote.clone(), ..Row::sending(id.clone(), text.into()) };
+    let row = Row { kind, quote: quote.clone(), ..Row::sending(id.clone(), text.into()) };
     emit(Event::Message { chat: chat.into(), name: String::new(), row });
-    queue(Outgoing::Text { chat: chat.into(), text: text.into(), id, quote, mentions });
+    queue(Outgoing::Text { chat: chat.into(), kind, text: text.into(), id, quote, mentions });
 }
 
 pub fn poll(chat: &str, name: &str, options: Vec<String>, most: u32) {
@@ -101,6 +114,10 @@ pub fn resend(chat: &str, id: &str) {
 
 pub fn reach(chat: &str, id: &str, loaded: usize) {
     queue(Outgoing::Reach { chat: chat.into(), id: id.into(), loaded });
+}
+
+pub fn open(jid: &str, name: &str) {
+    emit(Event::Open(jid.into(), name.into()));
 }
 
 pub fn forward(chat: &str, id: &str, to: &str) {

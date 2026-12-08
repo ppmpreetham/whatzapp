@@ -109,7 +109,7 @@ fn publish(mut event: Event) {
 async fn handle(client: Arc<Client>, out: Outgoing) {
     match out {
         Outgoing::Resend { chat, id } => send::resend(&client, &chat, &id).await,
-        Outgoing::Text { chat, text, id, quote, mentions } => send::enqueue(&client, chat, text, id, quote, mentions).await,
+        Outgoing::Text { chat, kind, text, id, quote, mentions } => send::enqueue(&client, chat, kind, text, id, quote, mentions).await,
         Outgoing::Cancel { chat, id } => revise::cancel(chat, id),
         Outgoing::Poll { chat, name, options, most } => vote::create(&client, chat, name, options, most).await,
         Outgoing::Reach { chat, id, loaded } => send::reach(chat, &id, loaded),
