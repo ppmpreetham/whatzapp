@@ -2,6 +2,7 @@ use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, List, ListState, ListView, Message, Options, VecSource, FLAG_HEADER};
 
 use super::audio::audio;
+use super::contact::{body, contact};
 use super::document::document;
 use super::embed::embed;
 use super::format;
@@ -112,12 +113,13 @@ pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     style.audios.extend(audio(row.media.as_ref(), row.kind).map(|a| (id, a)));
     style.replies.extend(reply(row.quote.as_ref()).map(|r| (id, r)));
     style.polls.extend(row.poll.map(|o| (id, o)));
+    style.contacts.extend(contact(row.kind, &row.text).map(|c| (id, c)));
     style.reactions.insert(id, row.reactions);
     style.keys.insert(id, row.id);
     if sender > MINE {
         style.names.insert(id, Person { name: row.by, from: row.from });
     }
-    let text = shaped(style, id, &row.text, (mine, is_poll, row.edited));
+    let text = shaped(style, id, body(row.kind, &row.text), (mine, is_poll, row.edited));
     let bytes = text.len() as u64;
     v.push(Message { id, sender, flags: if first { FLAG_HEADER } else { 0 }, text, data: d.to_vec(), ..Message::default() });
     let _ = view.appended(1, bytes);
@@ -132,7 +134,7 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> u64 {
         .enumerate()
         .map(|(i, row)| {
             mention::learn(&row.from, &row.by);
-            let text = shaped(style, base + i as u64, &row.text, (row.mine, row.poll.is_some(), row.edited));
+            let text = shaped(style, base + i as u64, body(row.kind, &row.text), (row.mine, row.poll.is_some(), row.edited));
             let mut d = Data::default();
             d[TAIL_AT] = u8::from(sender(i + 1) != sender(i));
             d[PIN_AT] = u8::from(row.pin);
@@ -152,6 +154,7 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> u64 {
     style.audios.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, audio(row.media.as_ref(), row.kind)?))));
     style.replies.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, reply(row.quote.as_ref())?))));
     style.polls.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, row.poll.clone()?))));
+    style.contacts.extend(rows.iter().enumerate().filter_map(|(i, row)| Some((base + i as u64, contact(row.kind, &row.text)?))));
     let bytes = messages.iter().map(|m| m.text.len() as u64).sum();
     v.prepend(messages);
     let _ = view.prepended(rows.len(), bytes);

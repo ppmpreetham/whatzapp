@@ -8,7 +8,7 @@ use crate::backend::event::{self, Event};
 use crate::backend::init;
 use crate::backend::session::Session;
 use crate::components::sidebar::filter;
-use crate::components::thread::{arrive, crew, revise, Revision, ballots, avatar, bump, flags, loaded, older, pin, push, rename, status, tally, trim, wanted};
+use crate::components::thread::{arrive, crew, revise, Revision, ballots, avatar, bump, flags, launch, loaded, older, pin, push, rename, status, tally, trim, wanted};
 use crate::hub::Hub;
 
 const BATCH: usize = 256;
@@ -52,6 +52,10 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Name { chat, name, .. } => inbox.update(|c| rename(c, cx, &chat, &name)),
         Event::Older { chat, rows, loaded } => inbox.update(|c| older(c, cx, &chat, &rows, loaded)),
         Event::Trim(chat) => inbox.update(|c| trim(c, cx, &chat)),
+        Event::Open(jid, name) => {
+            let at = inbox.update_untracked(|c| launch(c, cx, jid, &name));
+            hub.open(at);
+        }
         Event::Backfilled(chat) => event::older(&chat, inbox.with(|c| loaded(c, cx, &chat))),
         Event::Pin { chat, id, on } => inbox.update(|c| pin(c, cx, &chat, &id, on)),
         Event::Picture(side) => {

@@ -76,16 +76,30 @@ impl Chats {
     }
 }
 
-pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) {
-    if !row.id.is_empty() && chats.get(&jid).is_some_and(|c| c.ids.contains_key(&row.id)) {
-        return;
-    }
-    let at = chats.at(&jid).unwrap_or_else(|| {
+fn ensure(chats: &mut Chats, cx: &mut App, jid: String) -> usize {
+    chats.at(&jid).unwrap_or_else(|| {
         let name = utils::user(&jid).to_string();
         chats.index.insert(jid.as_str().into(), chats.list.len());
         chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), people: BTreeMap::new(), unread: 0, archived: false, pinned: false, muted: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
         chats.list.len() - 1
-    });
+    })
+}
+
+pub fn launch(chats: &mut Chats, cx: &mut App, jid: String, name: &str) -> usize {
+    let fresh = chats.at(&jid).is_none();
+    let at = ensure(chats, cx, jid);
+    if fresh {
+        chats.list[at].name = tidy(name);
+        redraw(chats, cx, at, at);
+    }
+    at
+}
+
+pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) {
+    if !row.id.is_empty() && chats.get(&jid).is_some_and(|c| c.ids.contains_key(&row.id)) {
+        return;
+    }
+    let at = ensure(chats, cx, jid);
     let chat = &mut chats.list[at];
     chat.meet(&row.from, &row.by);
     if !name.is_empty() {

@@ -1,4 +1,4 @@
-use blenderui::motion::use_motion_value;
+use blenderui::motion::{presence, use_motion_value};
 use blenderui::prelude::*;
 use blenderui::vars;
 use blenderui::vlist::variable_list;
@@ -6,7 +6,8 @@ use blenderui::vlist::variable_list;
 use crate::backend::event;
 use crate::backend::poll::Poll;
 use crate::backend::quote::Quote;
-use crate::components::thread::{anchor, copy, download, hover, hovered, plain, answer, attachment, jump, listen, scrub, seek, select, target, visit, voters, zoom, FILE, LINK, OPTION, PLAY, REPLY, SEEK, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot, kin};
+use crate::components::vcard::modal;
+use crate::components::thread::{act, show, CONTACT, MESSAGE, anchor, copy, download, hover, hovered, plain, answer, attachment, jump, listen, scrub, seek, select, target, visit, voters, zoom, FILE, LINK, OPTION, PLAY, REPLY, SEEK, VOTES, Anchor, Ballot, Chats, Dock, Menu, Spot, kin};
 
 #[component]
 pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, reply: Signal<Option<Quote>>, edit: Signal<Option<(String, String)>>, forward: Signal<Option<(String, String)>>) {
@@ -16,6 +17,8 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
     let held = use_signal(false);
     let menu = use_signal(None::<Spot>);
     let ballot = use_signal(None::<Poll>);
+    let shown = use_signal((String::new(), 0usize));
+    let open_card = use_signal(false);
     let hitting = jid.clone();
     let beat = use_motion_value(0.0);
     let _ = beat.get();
@@ -70,6 +73,8 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
                             PLAY => if let Some(secs) = listen(i, list, jid) {
                                 beat.animate(beat.get() + 1.0, vars! { duration: secs, ease: "none" });
                             },
+                            CONTACT => show(i, list, shown, open_card),
+                            MESSAGE => act(i, list, shown, open_card),
                             REPLY => if let Some((id, loaded)) = jump(i, list) {
                                 event::reach(jid, &id, loaded);
                             },
@@ -99,6 +104,7 @@ pub fn Feed(inbox: Signal<Chats>, chat: usize, view: Signal<Option<String>>, rep
                 Some(poll) => rsx! { <Ballot poll={poll} shown={ballot} /> },
                 None => rsx! { <div /> },
             }}
+            {...presence(open_card.get(), move || modal(shown, open_card))}
             {match menu.get() {
                 Some(spot) => rsx! { <Menu spot={spot} menu={menu} open={open} edit={edit} forward={forward} /> },
                 None => rsx! { <div /> },

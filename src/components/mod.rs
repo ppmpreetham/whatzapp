@@ -11,4 +11,5 @@ pub mod sidebar;
 pub mod survey;
 pub mod thread;
 pub mod upload;
+pub mod vcard;
 pub mod viewer;
