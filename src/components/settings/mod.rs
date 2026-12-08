@@ -6,5 +6,6 @@ mod modal;
 mod row;
 mod sample;
 mod toggle;
+mod update;
 
 pub use modal::Settings;

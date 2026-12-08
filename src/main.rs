@@ -13,6 +13,7 @@ mod hub;
 mod needle;
 mod prefs;
 mod theme;
+mod update;
 mod backend;
 mod storage;
 

@@ -2,6 +2,7 @@ use blenderui::prelude::*;
 
 use super::sample::Sample;
 use super::toggle::Toggle;
+use super::update::Update;
 use crate::components::thread::restyle;
 use crate::hub::Hub;
 use crate::prefs::{self, Accept, Embed, ALL};
@@ -44,6 +45,7 @@ pub fn General(hub: Hub) {
                     }}
                 </div>
             </div>
+            <Update hub={hub} />
             {unlocked.then(|| rsx! { <Sample kind={hub.embed.get()} /> })}
         </div>
     }
