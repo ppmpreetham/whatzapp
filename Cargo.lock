@@ -6289,6 +6289,7 @@ dependencies = [
  "open",
  "openh264",
  "qrcode",
+ "r2d2",
  "rasterlottie",
  "rfd",
  "rusqlite",

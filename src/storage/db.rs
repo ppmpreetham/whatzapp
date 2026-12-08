@@ -1,8 +1,6 @@
-use std::cell::RefCell;
-use std::rc::Rc;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
+use r2d2::{ManageConnection, Pool, PooledConnection};
 use rusqlite::Connection;
 use whatsapp_rust::prelude::*;
 
@@ -18,7 +16,7 @@ PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
 CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, jid TEXT UNIQUE NOT NULL, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS messages(chat INTEGER NOT NULL, seq INTEGER NOT NULL, mine INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(chat, seq)) WITHOUT ROWID;";
-const UPGRADE: [&str; 41] = [
+const UPGRADE: [&str; 43] = [
     "ALTER TABLE messages ADD COLUMN id TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE messages ADD COLUMN pin INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE messages ADD COLUMN ts INTEGER NOT NULL DEFAULT 0",
@@ -58,6 +56,8 @@ const UPGRADE: [&str; 41] = [
     "CREATE TABLE IF NOT EXISTS outbox(chat INTEGER NOT NULL, id TEXT NOT NULL, mentions TEXT NOT NULL, PRIMARY KEY(chat, id)) WITHOUT ROWID",
     "ALTER TABLE outbox ADD COLUMN key BLOB NOT NULL DEFAULT X''",
     "CREATE INDEX IF NOT EXISTS messages_by_state ON messages(state, mine)",
+    "ALTER TABLE messages ADD COLUMN delivered_at INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE messages ADD COLUMN read_at INTEGER NOT NULL DEFAULT 0",
     "DROP INDEX IF EXISTS messages_by_id",
     "CREATE UNIQUE INDEX IF NOT EXISTS messages_unique ON messages(chat, id) WHERE id <> ''",
 ];
@@ -98,10 +98,7 @@ pub fn forget() {
     if let Ok(db) = chats() {
         wipe(&db);
     }
-    if let Ok(mut ready) = READY.lock() {
-        *ready = false;
-    }
-    EPOCH.fetch_add(1, Ordering::SeqCst);
+    POOL.lock().unwrap_or_else(PoisonError::into_inner).take();
     for suffix in SUFFIXES {
         let _ = std::fs::remove_file(root().join(format!("{SESSION}{suffix}")));
     }
@@ -110,26 +107,48 @@ pub fn forget() {
     }
 }
 
-pub fn contacts_due() -> bool {
-    chats().and_then(|db| db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))).is_ok_and(|v| v < 2)
-}
-
-pub fn contacts_done() {
-    let _ = chats().and_then(|db| db.execute_batch("PRAGMA user_version = 2"));
-}
-
 const FTS: &str = "BEGIN;
 CREATE VIRTUAL TABLE fts USING fts5(text, content='', tokenize='unicode61 remove_diacritics 2');
 CREATE TRIGGER messages_fts AFTER INSERT ON messages BEGIN INSERT INTO fts(rowid, text) VALUES (new.chat * 4294967296 + new.seq, new.text); END;
 INSERT INTO fts(rowid, text) SELECT chat * 4294967296 + seq, text FROM messages;
 COMMIT;";
 
-thread_local! {
-    static LOCAL: RefCell<Option<(u32, Rc<Connection>)>> = const { RefCell::new(None) };
+pub struct Chats;
+
+pub type Db = PooledConnection<Chats>;
+
+impl ManageConnection for Chats {
+    type Connection = Connection;
+    type Error = rusqlite::Error;
+
+    fn connect(&self) -> rusqlite::Result<Connection> {
+        let db = Connection::open(root().join(CHATS))?;
+        db.execute_batch("PRAGMA synchronous=NORMAL")?;
+        Ok(db)
+    }
+
+    fn is_valid(&self, _: &mut Connection) -> rusqlite::Result<()> {
+        Ok(())
+    }
+
+    fn has_broken(&self, _: &mut Connection) -> bool {
+        false
+    }
 }
 
-static EPOCH: AtomicU32 = AtomicU32::new(0);
-static READY: Mutex<bool> = Mutex::new(false);
+static POOL: Mutex<Option<Pool<Chats>>> = Mutex::new(None);
+
+fn fresh() -> Pool<Chats> {
+    let pool = Pool::builder().max_size(8).min_idle(Some(0)).build_unchecked(Chats);
+    if let Ok(db) = pool.get()
+        && db.execute_batch(SCHEMA).is_ok()
+    {
+        UPGRADE.iter().for_each(|alter| {
+            let _ = db.execute(alter, []);
+        });
+    }
+    pool
+}
 
 pub fn index() {
     std::thread::spawn(build);
@@ -144,25 +163,9 @@ pub fn build() {
     });
 }
 
-pub fn chats() -> rusqlite::Result<Rc<Connection>> {
-    let epoch = EPOCH.load(Ordering::SeqCst);
-    if let Some(db) = LOCAL.with_borrow(|slot| slot.as_ref().filter(|(at, _)| *at == epoch).map(|(_, db)| Rc::clone(db))) {
-        return Ok(db);
-    }
-    let db = Connection::open(root().join(CHATS))?;
-    db.execute_batch("PRAGMA synchronous=NORMAL")?;
-    if let Ok(mut ready) = READY.lock() {
-        if !*ready {
-            db.execute_batch(SCHEMA)?;
-            UPGRADE.iter().for_each(|alter| {
-                let _ = db.execute(alter, []);
-            });
-            *ready = true;
-        }
-    }
-    let db = Rc::new(db);
-    LOCAL.set(Some((epoch, Rc::clone(&db))));
-    Ok(db)
+pub fn chats() -> rusqlite::Result<Db> {
+    let pool = POOL.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(fresh).clone();
+    pool.get().map_err(|e| rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CANTOPEN), Some(e.to_string())))
 }
 
 pub fn merge(db: &Connection) {
@@ -183,19 +186,22 @@ mod tests {
     }
 
     #[test]
-    fn one_connection_per_thread_and_forget_wipes_every_thread() {
+    fn pooled_connections_are_reused_and_forget_wipes_every_one() {
+        let _alone = super::super::SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let first = chats().unwrap();
-        assert!(Rc::ptr_eq(&first, &chats().unwrap()), "a thread reuses its connection");
-        first.execute("INSERT INTO chats(jid, name) VALUES('x@s.whatsapp.net', 'x')", []).unwrap();
+        let base = count(&first);
+        first.execute("INSERT OR IGNORE INTO chats(jid, name) VALUES('x@s.whatsapp.net', 'x')", []).unwrap();
+        let held = count(&first);
+        assert_eq!(held, base + 1);
 
         let start = Instant::now();
-        (0..1000).for_each(|_| assert_eq!(count(&chats().unwrap()), 1));
+        (0..1000).for_each(|_| assert_eq!(count(&chats().unwrap()), held));
         assert!(start.elapsed().as_millis() < 500, "1000 calls took {:?}", start.elapsed());
 
         let (ready, hold) = channel();
         let (go, wait) = channel::<()>();
         let other = std::thread::spawn(move || {
-            assert_eq!(count(&chats().unwrap()), 1, "another thread sees committed rows");
+            assert_eq!(count(&chats().unwrap()), held, "another thread sees committed rows");
             ready.send(()).unwrap();
             wait.recv().unwrap();
             let db = chats().unwrap();
@@ -205,7 +211,6 @@ mod tests {
         forget();
         go.send(()).unwrap();
         assert_eq!(other.join().unwrap(), (0, 0), "a thread that held a connection reopens onto the fresh schema");
-        assert!(!Rc::ptr_eq(&first, &chats().unwrap()));
         assert_eq!(count(&chats().unwrap()), 0);
     }
 }

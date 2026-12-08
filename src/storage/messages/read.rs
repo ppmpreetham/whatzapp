@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use std::rc::Rc;
 
 use rusqlite::{params, Connection};
 
@@ -11,7 +10,7 @@ use crate::backend::media::Media;
 use crate::backend::poll::{unpack, Poll, SEP};
 use crate::backend::quote::Quote;
 use crate::backend::model::{Row, State};
-use crate::storage::db::{chats, merge};
+use crate::storage::db::{chats, merge, Db};
 
 pub const RECENT: u32 = 100;
 pub const PAGE: u32 = 50;
@@ -76,7 +75,7 @@ pub fn poll(jid: &str, id: &str) -> Option<Poll> {
 
 pub fn ballots(jid: &str, id: &str) -> Vec<(String, Vec<u8>, Vec<u8>)> {
     let sql = "SELECT voter, payload, iv FROM votes WHERE poll = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1) ORDER BY ts, voter";
-    let all = |db: Rc<Connection>| {
+    let all = |db: Db| {
         let mut found = db.prepare(sql)?;
         found.query_map(params![jid, id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
     };
@@ -84,7 +83,7 @@ pub fn ballots(jid: &str, id: &str) -> Vec<(String, Vec<u8>, Vec<u8>)> {
 }
 
 pub fn tally(jid: &str, id: &str) -> Vec<(String, u32)> {
-    let count = |db: Rc<Connection>| {
+    let count = |db: Db| {
         let mut found = db.prepare(TALLY)?;
         found.query_map(params![jid, id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     };
@@ -112,7 +111,7 @@ pub fn replay() -> impl Iterator<Item = Event> {
 }
 
 pub fn before(jid: &str, loaded: usize, limit: usize) -> Vec<Row> {
-    let older = |db: Rc<Connection>| {
+    let older = |db: Db| {
         let id = db.query_row("SELECT id FROM chats WHERE jid = ?1", [jid], |r| r.get(0))?;
         rows(&db, id, limit as u32, loaded)
     };
@@ -128,8 +127,14 @@ pub fn position(jid: &str, id: &str) -> Option<usize> {
     chats().ok()?.query_row(POSITION, params![jid, id], |r| r.get::<_, i64>(0)).ok().map(|n| n as usize)
 }
 
+pub fn times(jid: &str, id: &str) -> (u64, u64) {
+    let sql = "SELECT delivered_at, read_at FROM messages WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
+    let found = chats().ok().and_then(|db| db.query_row(sql, params![jid, id], |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64))).ok());
+    found.unwrap_or_default()
+}
+
 pub fn waiting() -> Vec<String> {
-    let all = |db: Rc<Connection>| {
+    let all = |db: Db| {
         let mut found = db.prepare(WAITING)?;
         found.query_map([State::Sending as u8], |r| r.get(0))?.collect()
     };

@@ -1,8 +1,7 @@
-use std::rc::Rc;
 
-use rusqlite::{params, Connection};
+use rusqlite::params;
 
-use super::db::chats;
+use super::db::{chats, Db};
 
 pub fn keep(key: [&str; 3], notification: &[u8]) -> rusqlite::Result<()> {
     chats()?.execute("INSERT OR REPLACE INTO pending_sync(chat, sender, id, notification) VALUES(?1, ?2, ?3, ?4)", params![key[0], key[1], key[2], notification]).map(drop)
@@ -13,7 +12,7 @@ pub fn done(key: [&str; 3]) -> rusqlite::Result<()> {
 }
 
 pub fn waiting() -> Vec<([String; 3], Vec<u8>)> {
-    let all = |db: Rc<Connection>| {
+    let all = |db: Db| {
         let mut rows = db.prepare("SELECT chat, sender, id, notification FROM pending_sync")?;
         rows.query_map([], |r| Ok(([r.get(0)?, r.get(1)?, r.get(2)?], r.get(3)?)))?.collect()
     };

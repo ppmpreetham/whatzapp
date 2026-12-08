@@ -1,8 +1,7 @@
-use std::rc::Rc;
 
-use rusqlite::{params, Connection};
+use rusqlite::params;
 
-use crate::storage::db::chats;
+use crate::storage::db::{chats, Db};
 
 fn terms(query: &str) -> String {
     query.split_whitespace().map(|t| format!("\"{}\"*", t.replace('"', ""))).collect::<Vec<_>>().join(" ")
@@ -11,7 +10,7 @@ fn terms(query: &str) -> String {
 const FIND: &str = "SELECT m.id FROM fts JOIN messages m ON m.chat = ?1 AND m.seq = fts.rowid - ?2 WHERE fts MATCH ?3 AND fts.rowid > ?2 AND fts.rowid < ?2 + 4294967296 AND m.id <> '' ORDER BY m.ts DESC, m.seq DESC";
 
 pub fn hits(jid: &str, query: &str) -> Vec<String> {
-    let find = |db: Rc<Connection>| {
+    let find = |db: Db| {
         let chat: i64 = db.query_row("SELECT id FROM chats WHERE jid = ?1", [jid], |r| r.get(0))?;
         let mut found = db.prepare(FIND)?;
         found.query_map(params![chat, chat << 32, terms(query)], |r| r.get(0))?.collect()
@@ -22,6 +21,7 @@ pub fn hits(jid: &str, query: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::Connection;
 
     #[test]
     fn hits_come_back_newest_first_as_ids() {

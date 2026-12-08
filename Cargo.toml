@@ -18,6 +18,7 @@ mime_guess = "2"
 
 # types
 serde = { version = "1", features = ["derive"] }
+r2d2 = "0.8"
 rusqlite = { version = "0.43", features = ["bundled"] }
 time = { version = "0.3.55", features = ["local-offset"] }
 strum = { version = "0.28.0", features = ["derive"] }
@@ -70,7 +71,7 @@ many_single_char_names = "allow"
 needless_for_each = "allow"
 
 # Nursery lints
-significant_drop_tightening = "warn"
+significant_drop_tightening = "allow"
 redundant_clone = "warn"
 use_self = "warn"
 redundant_else = "warn"

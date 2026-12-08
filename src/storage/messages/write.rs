@@ -14,6 +14,8 @@ const REVOKE: &str = "UPDATE messages SET text = ?3, kind = 0, w = 0, h = 0, siz
 const FORGET: &str = "DELETE FROM messages WHERE chat = (SELECT id FROM chats WHERE jid = ?1) AND id = ?2";
 const OUTBOX: &str = "INSERT OR REPLACE INTO outbox(chat, id, mentions, key) VALUES(?1, ?2, ?3, ?4)";
 const UNOUTBOX: &str = "DELETE FROM outbox WHERE id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
+const DELIVERED: &str = "UPDATE messages SET delivered_at = ?3 WHERE delivered_at = 0 AND id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
+const READ: &str = "UPDATE messages SET read_at = ?3 WHERE read_at = 0 AND id = ?2 AND chat = (SELECT id FROM chats WHERE jid = ?1)";
 const SEEN: &str = "INSERT OR IGNORE INTO seen(chat, id, who) SELECT id, ?2, ?3 FROM chats WHERE jid = ?1";
 const THUMB: &str = "INSERT OR IGNORE INTO thumbs(hash, bytes) VALUES(?1, ?2)";
 const APPEND: &str = "INSERT INTO messages(chat, seq, mine, text, id, ts, kind, w, h, size, mime, hash, desc, who, src, name, state) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16 FROM messages WHERE chat = ?1 HAVING ?4 = '' OR NOT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND id = ?4)";
@@ -105,9 +107,15 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
             Event::Seen { chat, id, who } => {
                 tx.execute(SEEN, params![&*chat, &*id, &*who])?;
             }
-            Event::Status { chat, id, state } => {
+            Event::Status { chat, id, state, at } => {
                 let now = tx.query_row(STATE_OF, params![&*chat, &*id], |r| r.get(0)).ok().and_then(State::from_repr).unwrap_or_default();
                 tx.execute(STATE, params![&*chat, &*id, now.advance(*state) as u8])?;
+                if matches!(state, State::Delivered | State::Read) {
+                    tx.execute(DELIVERED, params![&*chat, &*id, *at as i64])?;
+                }
+                if *state == State::Read {
+                    tx.execute(READ, params![&*chat, &*id, *at as i64])?;
+                }
                 if state.sent() {
                     tx.execute(UNOUTBOX, params![&*chat, &*id])?;
                 }
@@ -120,4 +128,30 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
 
 pub fn save(events: &mut [Event]) {
     write(events).ok();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::model::Row;
+    use crate::storage::messages::times;
+
+    fn status(id: &str, state: State, at: u64) -> Event {
+        Event::Status { chat: "7@s.whatsapp.net".into(), id: id.into(), state, at }
+    }
+
+    #[test]
+    fn keeps_the_first_delivered_and_read_times() {
+        let _alone = crate::storage::SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let chat = "7@s.whatsapp.net";
+        let message = |id: &str| Event::Message { chat: chat.into(), name: String::new(), row: Row::sending(id.into(), "hi".into()) };
+        save(&mut [message("a"), message("b"), message("c")]);
+        save(&mut [status("a", State::Sent, 50), status("a", State::Delivered, 100), status("a", State::Read, 200), status("a", State::Delivered, 300), status("a", State::Read, 400)]);
+        assert_eq!(times(chat, "a"), (100, 200), "later receipts never move the times");
+        save(&mut [status("b", State::Read, 500)]);
+        assert_eq!(times(chat, "b"), (500, 500), "a read receipt alone also says when it was delivered");
+        save(&mut [status("c", State::Sent, 60)]);
+        assert_eq!(times(chat, "c"), (0, 0), "being sent is not a receipt");
+        assert_eq!(times(chat, "missing"), (0, 0));
+    }
 }
