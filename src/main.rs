@@ -34,7 +34,7 @@ impl Render for Demo {
 fn main() {
     blenderui::set_image_budget(IMAGES);
     unsafe { std::env::set_var("BUI_FONT_DIR", fonts::folder()) };
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("whatzapp=info")).init();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("whatzapp=info,whatsapp_rust=warn,wacore=warn")).init();
     blenderui::load_theme(THEME).expect("themes/theme.json");
     blenderui::set_theme("WhatsApp Dark");
 

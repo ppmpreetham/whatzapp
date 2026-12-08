@@ -3,8 +3,9 @@ use std::sync::{Arc, Mutex};
 
 use wacore::proto_helpers::build_reaction_message;
 use whatsapp_rust::prelude::*;
+use whatsapp_rust::{Freshness, IqError};
 
-use super::file;
+use super::{file, group};
 use super::react::apply;
 use super::receipts::status;
 use crate::backend::event::{emit, since_epoch, Event};
@@ -12,6 +13,7 @@ use crate::backend::kind::Kind;
 use crate::backend::model::{Row, State, EVERYONE, ME};
 use crate::backend::quote::Quote;
 use crate::storage::messages::{self, PAGE};
+use crate::utils::is_group;
 
 static BUSY: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static ASKED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -58,8 +60,42 @@ async fn transmit(client: &Client, chat: &str, row: Row) -> Result<(), Fault> {
         Kind::Text => words(client, row.quote, row.mentions, row.text),
         kind => file::body(client, kind, row.text, row.media.unwrap_or_default()).await?,
     };
-    let sent = client.send(SendRequest::new(&to, message).with_options(SendOptions::default().with_message_id(message_id))).await;
-    sent.map(drop).map_err(|e| Fault::new(client, matches!(e, SendError::Client(_) | SendError::NotLoggedIn | SendError::Iq(_)), e.to_string()))
+    let attempt = |message: wa::Message, fresh: Freshness| {
+        let options = SendOptions::default().with_message_id(message_id.clone()).with_group_metadata_freshness(fresh).with_device_freshness(fresh);
+        client.send(SendRequest::new(&to, message).with_options(options))
+    };
+    let mut sent = attempt(message.clone(), Freshness::default()).await;
+    if matches!(&sent, Err(e) if !offline(e)) {
+        sent = attempt(message, Freshness::Refresh).await;
+    }
+    let result = sent.map(drop).map_err(|e| Fault::new(client, offline(&e), format!("{e} | {e:?}")));
+    if matches!(result, Err(Fault::Fail(_))) && is_group(chat) {
+        group::diagnose(client, &to).await;
+    }
+    result
+}
+
+fn offline(error: &SendError) -> bool {
+    match error {
+        SendError::Client(_) | SendError::NotLoggedIn => true,
+        SendError::Iq(IqError::Timeout | IqError::NotConnected | IqError::Socket(_) | IqError::Disconnected(_) | IqError::InternalChannelClosed | IqError::ClientState(_)) => true,
+        SendError::Iq(IqError::ServerError { code, .. }) => *code >= 500,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_connection_trouble_waits() {
+        assert!(offline(&SendError::NotLoggedIn));
+        assert!(offline(&SendError::Iq(IqError::Timeout)));
+        assert!(offline(&SendError::Iq(IqError::NotConnected)));
+        assert!(!offline(&SendError::InvalidRequest("bad".into())));
+        assert!(!offline(&SendError::Iq(IqError::UnexpectedResponseType { got: None })));
+    }
 }
 
 struct Turn(String);

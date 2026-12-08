@@ -10,6 +10,21 @@ const OPEN: usize = 32;
 
 static ASKED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
+pub async fn diagnose(client: &Client, jid: &Jid) {
+    let meta = match client.groups().fetch_metadata(jid).await {
+        Ok(meta) => meta,
+        Err(e) => return log::warn!("group {jid}: cannot read its info: {e}"),
+    };
+    let ours = [client.pn(), client.lid()].into_iter().flatten().map(|j| j.to_non_ad()).collect::<Vec<_>>();
+    let mine = meta.participants.iter().find(|p| [Some(&p.jid), p.phone_number.as_ref(), p.lid.as_ref()].into_iter().flatten().any(|j| ours.contains(&j.to_non_ad())));
+    let role = match mine {
+        None => "NOT a member",
+        Some(p) if p.is_admin() => "an admin",
+        Some(_) => "a member",
+    };
+    log::warn!("group {jid}: {} members, you are {role}, announcement-only={}, locked={}, parent={}, addressing={:?}", meta.participants.len(), meta.is_announcement, meta.is_locked, meta.is_parent_group, meta.addressing_mode);
+}
+
 pub async fn members(client: &Client, chat: String) {
     let asked = ASKED.lock().is_ok_and(|mut asked| asked.insert(chat.clone()));
     let Ok(jid) = chat.parse::<Jid>() else { return };

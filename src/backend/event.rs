@@ -45,6 +45,7 @@ pub enum Event {
 pub enum Outgoing {
     Text { chat: String, text: String, id: String, quote: Option<Quote>, mentions: Vec<String> },
     Resend { chat: String, id: String },
+    Poll { chat: String, name: String, options: Vec<String>, most: u32 },
     Cancel { chat: String, id: String },
     Reach { chat: String, id: String, loaded: usize },
     Older { chat: String, loaded: usize },
@@ -84,6 +85,10 @@ pub fn send(chat: &str, text: &str, quote: Option<Quote>, mentions: Vec<String>)
     let row = Row { quote: quote.clone(), ..Row::sending(id.clone(), text.into()) };
     emit(Event::Message { chat: chat.into(), name: String::new(), row });
     queue(Outgoing::Text { chat: chat.into(), text: text.into(), id, quote, mentions });
+}
+
+pub fn poll(chat: &str, name: &str, options: Vec<String>, most: u32) {
+    queue(Outgoing::Poll { chat: chat.into(), name: name.into(), options, most });
 }
 
 pub fn cancel(chat: &str, id: &str) {

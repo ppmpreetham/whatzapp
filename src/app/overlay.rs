@@ -3,6 +3,7 @@ use blenderui::prelude::*;
 use crate::components::burn::Burn;
 use crate::components::forward::Forward;
 use crate::components::settings::Settings;
+use crate::components::survey::Survey;
 use crate::components::upload::Upload;
 use crate::components::viewer::Viewer;
 use crate::hub::Hub;
@@ -17,6 +18,10 @@ pub fn Overlay(hub: Hub) {
         {match hub.forward.get() {
             Some(_) => rsx! { <Forward hub={hub} /> },
             None => rsx! { <div /> },
+        }}
+        {match hub.poll.get() {
+            true => rsx! { <Survey hub={hub} /> },
+            false => rsx! { <div /> },
         }}
         {match hub.view.get() {
             Some(path) => rsx! { <Viewer path={SharedString::from(path)} view={hub.view} /> },

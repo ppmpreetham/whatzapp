@@ -8,6 +8,7 @@ pub mod settings;
 pub mod player;
 pub mod sight;
 pub mod sidebar;
+pub mod survey;
 pub mod thread;
 pub mod upload;
 pub mod viewer;

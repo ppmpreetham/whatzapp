@@ -6,7 +6,9 @@ use whatsapp_rust::PollVoteCiphertext;
 use super::identity::canon;
 use super::publish;
 use crate::backend::event::Event;
-use crate::backend::model::ME;
+use crate::backend::kind::Kind;
+use crate::backend::model::{Row, State, ME};
+use crate::backend::poll::Poll;
 use crate::storage::messages;
 
 pub fn cast(m: &wa::Message, chat: &str, voter: &str, ts: u64) -> Option<Event> {
@@ -65,6 +67,17 @@ async fn tally(client: &Client, chat: &str, id: &str) {
         }
     }
     publish(Event::Votes { chat: chat.into(), id: id.into(), votes });
+}
+
+pub async fn create(client: &Client, chat: String, name: String, options: Vec<String>, most: u32) {
+    let Ok(to) = chat.parse::<Jid>() else { return };
+    let made = match client.polls().create(to, &name, &options, most).await {
+        Ok(made) => made,
+        Err(e) => return log::error!("poll to {chat} failed: {e}"),
+    };
+    let poll = Poll { options, secret: made.secret().as_bytes().to_vec(), creator: made.creator().to_non_ad().to_string(), most, ..Poll::default() };
+    let row = Row { kind: Kind::Poll, poll: Some(poll), state: State::Sent, ..Row::sending(made.send_result().message_id.to_string(), name) };
+    publish(Event::Message { chat, name: String::new(), row });
 }
 
 pub async fn send(client: &Client, chat: String, id: String, picked: Vec<String>) {

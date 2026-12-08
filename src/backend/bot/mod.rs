@@ -111,6 +111,7 @@ async fn handle(client: Arc<Client>, out: Outgoing) {
         Outgoing::Resend { chat, id } => send::resend(&client, &chat, &id).await,
         Outgoing::Text { chat, text, id, quote, mentions } => send::enqueue(&client, chat, text, id, quote, mentions).await,
         Outgoing::Cancel { chat, id } => revise::cancel(chat, id),
+        Outgoing::Poll { chat, name, options, most } => vote::create(&client, chat, name, options, most).await,
         Outgoing::Reach { chat, id, loaded } => send::reach(chat, &id, loaded),
         Outgoing::Older { chat, loaded } => send::older(&client, chat, loaded).await,
         Outgoing::React { chat, id, mine, emoji } => send::react(&client, chat, id, mine, emoji).await,
