@@ -8,12 +8,14 @@ use super::mention::{self, Rank};
 use super::reply::reached;
 use super::sticker;
 use super::style::plain;
-use super::rows::{append, revised, shrink, Revision, balloted, mark, new_thread, prepend, reshaped, restyled, tallied, Thread};
+use super::rows::{append, revised, sending, shrink, wipe, Revision, balloted, mark, new_thread, prepend, reshaped, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::event;
 use crate::backend::model::{Member, Row, State, EVERYONE, ME};
 use crate::storage::avatars;
 use crate::storage::messages::RECENT;
+
+const REORDER: usize = 400;
 use crate::utils;
 use crate::components::sidebar::{self, Card, Sidebar};
 
@@ -31,7 +33,12 @@ pub struct Chat {
     pub archived: bool,
     pub pinned: bool,
     pub muted: bool,
+    pub locked: bool,
+    pub tags: Vec<String>,
+    pub fresh: u32,
+    pub draft: String,
     asked: bool,
+    stale: bool,
     ts: u64,
     pub thread: Thread,
 }
@@ -39,6 +46,7 @@ pub struct Chat {
 #[derive(Clone)]
 pub struct Chats {
     pub list: Vec<Chat>,
+    pub labels: Vec<(String, String)>,
     index: HashMap<String, usize>,
     pub sidebar: Option<Sidebar>,
     selected: Signal<usize>,
@@ -63,7 +71,12 @@ impl Chat {
 impl Chats {
     #[must_use]
     pub fn new(selected: Signal<usize>) -> Self {
-        Self { list: Vec::new(), index: HashMap::new(), sidebar: None, selected }
+        Self { list: Vec::new(), labels: Vec::new(), index: HashMap::new(), sidebar: None, selected }
+    }
+
+    #[must_use]
+    pub fn locked(&self, at: usize) -> bool {
+        self.list.get(at).is_some_and(|c| c.locked)
     }
 
     #[must_use]
@@ -89,7 +102,8 @@ fn ensure(chats: &mut Chats, cx: &mut App, jid: String) -> usize {
     chats.at(&jid).unwrap_or_else(|| {
         let name = utils::user(&jid).to_string();
         chats.index.insert(jid.as_str().into(), chats.list.len());
-        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), people: BTreeMap::new(), roster: Vec::new(), unread: 0, archived: false, pinned: false, muted: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
+        let locked = crate::prefs::is_locked(&jid);
+        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), people: BTreeMap::new(), roster: Vec::new(), unread: 0, archived: false, pinned: false, muted: false, locked, tags: Vec::new(), fresh: 0, draft: String::new(), asked: false, stale: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
         chats.list.len() - 1
     })
 }
@@ -122,17 +136,21 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
     if !row.from.is_empty() && avatars::want(&row.from) {
         event::avatars(vec![row.from.as_str().into()]);
     }
+    chat.stale |= row.ts != 0 && row.ts < chat.ts;
     chat.ts = chat.ts.max(row.ts);
     if let Some(p) = &row.poll {
         faces(&p.votes);
     }
     let (id, by, kind) = (row.id.clone(), String::from(row.by.as_str()), row.kind);
-    let (record, text) = chat.thread.update(cx, |state, cx| {
+    let mine = row.mine;
+    let (record, text, away) = chat.thread.update(cx, |state, cx| {
+        let away = state.view.visible_range().is_some_and(|seen| seen.end < state.source.len());
         append(state, row);
         cx.notify();
         let last = state.source.len() - 1;
-        (state.source.id_at(last), state.source.get(last).map(|m| plain(&m.text).to_string()))
+        (state.source.id_at(last), state.source.get(last).map(|m| plain(&m.text).to_string()), away)
     });
+    chat.fresh += u32::from(away && !mine);
     if let (true, Some(text)) = (fresh, text) {
         chat.last = if text.is_empty() { kind.to_string() } else { text }.into();
         chat.by = by;
@@ -203,6 +221,13 @@ pub fn rename(chats: &mut Chats, cx: &mut App, jid: &str, name: &str, saved: boo
 
 fn tidy(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn lock(chats: &mut Chats, jid: &str, on: bool) {
+    crate::prefs::lock(jid, on);
+    if let Some(chat) = chats.get_mut(jid) {
+        chat.locked = on;
+    }
 }
 
 pub fn flags(chats: &mut Chats, cx: &mut App, jid: &str, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool>, muted: Option<bool>) {
@@ -354,6 +379,49 @@ pub fn rephrase(chats: &Chats, cx: &mut App) {
         chat.thread.update(cx, |state, cx| {
             reshaped(state);
             cx.notify();
+        });
+    }
+}
+
+pub fn name_label(chats: &mut Chats, id: &str, name: &str, deleted: bool) {
+    if deleted {
+        chats.labels.retain(|label| label.0 != id);
+        chats.list.iter_mut().for_each(|chat| chat.tags.retain(|tag| tag != id));
+    } else if let Some(label) = chats.labels.iter_mut().find(|label| label.0 == id) {
+        label.1 = name.into();
+    } else {
+        chats.labels.push((id.into(), name.into()));
+    }
+}
+
+pub fn tag(chats: &mut Chats, label: &str, jid: &str, on: bool) {
+    if let Some(chat) = chats.get_mut(jid) {
+        chat.tags.retain(|tag| tag != label);
+        if on {
+            chat.tags.push(label.into());
+        }
+    }
+}
+
+pub fn reorder(chats: &mut Chats, cx: &mut App) {
+    for chat in &mut chats.list {
+        if !chat.stale || sending(chat.thread.read(cx)) {
+            continue;
+        }
+        chat.stale = false;
+        let rows = crate::storage::messages::before(&chat.jid, 0, chat.thread.read(cx).source.len().clamp(RECENT as usize, REORDER));
+        chat.ids = chat.thread.update(cx, |state, cx| {
+            wipe(state);
+            let ids = rows
+                .into_iter()
+                .filter_map(|row| {
+                    let id = row.id.clone();
+                    append(state, row);
+                    Some((id, state.source.id_at(state.source.len() - 1)?)).filter(|(id, _)| !id.is_empty())
+                })
+                .collect();
+            cx.notify();
+            ids
         });
     }
 }

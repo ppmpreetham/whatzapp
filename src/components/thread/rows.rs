@@ -11,7 +11,8 @@ use super::image::picture;
 use super::{mention, person};
 use super::person::Person;
 use super::style::{now_ms, spaced, Data, Style, BASE, BORN_AT, LAST_AT, EDIT_AT, MINE, PIN_AT, STATE_AT, TAIL_AT, TS_AT};
-use crate::backend::model::{Row, DELETED};
+use crate::backend::model::{Row, State, DELETED};
+use crate::storage::messages::RECENT;
 
 pub type Thread = Entity<ListState<VecSource, Style>>;
 
@@ -89,6 +90,19 @@ pub(super) fn reshaped(list: &mut List<VecSource, Style>) {
         v.set_text(i, &text);
         view.edited(i, bytes, text.len() as u64);
     }
+}
+
+pub(super) fn sending(list: &List<VecSource, Style>) -> bool {
+    let n = list.source.len();
+    (n.saturating_sub(RECENT as usize)..n).any(|i| list.source.get(i).is_some_and(|m| m.data.get(STATE_AT) == Some(&(State::Sending as u8))))
+}
+
+pub(super) fn wipe(list: &mut List<VecSource, Style>) {
+    let List { source: v, view, style, .. } = list;
+    let count = v.len();
+    let bytes = v.drain_front(count);
+    view.removed(0, count, bytes);
+    style.retain(u64::MAX);
 }
 
 pub(super) fn shrink(list: &mut List<VecSource, Style>, keep: usize) -> Option<u64> {
