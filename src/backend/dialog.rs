@@ -14,3 +14,12 @@ pub fn pick(kind: Kind) {
         }
     });
 }
+
+pub fn save(from: String) {
+    std::thread::spawn(move || {
+        let name = std::path::Path::new(&from).file_name().and_then(|n| n.to_str()).unwrap_or("file");
+        if let Some(to) = rfd::FileDialog::new().set_file_name(name).save_file() {
+            let _ = std::fs::copy(&from, to);
+        }
+    });
+}

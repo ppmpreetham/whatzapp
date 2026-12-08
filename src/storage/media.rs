@@ -9,6 +9,10 @@ fn file(name: String) -> std::path::PathBuf {
     dir("media").join(name)
 }
 
+fn thumbnail(name: String) -> std::path::PathBuf {
+    dir("thumbnails").join(name)
+}
+
 pub fn full(hash: &str) -> Option<String> {
     let path = file(format!("{hash}.full.jpg"));
     path.exists().then(|| path.to_string_lossy().into_owned())
@@ -42,7 +46,7 @@ pub fn stored(hash: &str) -> Option<Vec<u8>> {
 }
 
 pub fn thumb(hash: &str) -> Option<String> {
-    let path = file(format!("{hash}.blur.jpg"));
+    let path = thumbnail(format!("{hash}.blur.jpg"));
     if !path.exists() {
         std::fs::write(&path, soften(&stored(hash)?)?).ok()?;
     }
@@ -50,7 +54,7 @@ pub fn thumb(hash: &str) -> Option<String> {
 }
 
 pub fn plain(hash: &str) -> Option<String> {
-    let path = file(format!("{hash}.jpg"));
+    let path = thumbnail(format!("{hash}.jpg"));
     if !path.exists() {
         std::fs::write(&path, stored(hash)?).ok()?;
     }

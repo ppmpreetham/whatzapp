@@ -30,6 +30,10 @@ pub struct Document {
 }
 
 impl Document {
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
     pub fn arrived(&mut self, path: String) {
         self.path = path;
     }

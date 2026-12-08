@@ -30,6 +30,10 @@ pub struct Audio {
 }
 
 impl Audio {
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
     pub fn arrived(&mut self, path: String) {
         self.path = path;
     }

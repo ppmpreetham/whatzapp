@@ -34,6 +34,10 @@ impl Picture {
         !self.file.is_empty()
     }
 
+    pub fn path(&self) -> &str {
+        &self.file
+    }
+
     pub fn shown(&self) -> &str {
         match (self.full(), self.video) {
             (true, true) => &self.poster,
@@ -82,5 +86,8 @@ pub fn arrived(list: &mut List<VecSource, Style>, record: u64, path: String) {
         p.loading = false;
         p.done = now_ms();
         p.file = path;
+        if !p.loose {
+            let _ = std::fs::remove_file(std::mem::take(&mut p.preview));
+        }
     }
 }

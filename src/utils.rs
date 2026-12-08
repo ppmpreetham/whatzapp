@@ -57,6 +57,22 @@ pub fn retag(text: &str, numbers: impl IntoIterator<Item = String>) -> String {
     out
 }
 
+pub fn locate(path: &str) {
+    let path = path.to_owned();
+    std::thread::spawn(move || {
+        let shown = if cfg!(windows) {
+            std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn().is_ok()
+        } else if cfg!(target_os = "macos") {
+            std::process::Command::new("open").args(["-R", &path]).spawn().is_ok()
+        } else {
+            false
+        };
+        if let (false, Some(folder)) = (shown, std::path::Path::new(&path).parent()) {
+            let _ = open::that(folder);
+        }
+    });
+}
+
 pub fn launch(target: String) {
     std::thread::spawn(move || open::that(target));
 }
@@ -77,6 +93,11 @@ pub fn hex(bytes: &[u8]) -> String {
         let _ = write!(out, "{b:02x}");
         out
     })
+}
+
+#[must_use]
+pub fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len() / 2).filter_map(|at| u8::from_str_radix(text.get(2 * at..2 * at + 2)?, 16).ok()).collect()
 }
 
 #[must_use]
