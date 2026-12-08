@@ -1,5 +1,6 @@
 use whatsapp_rust::prelude::*;
 
+use super::card;
 use super::kind::Kind;
 use super::poll::poll;
 use crate::utils;
@@ -45,6 +46,12 @@ macro_rules! media {
     }};
 }
 
+fn cards(message: &wa::Message) -> String {
+    let many = message.contacts_array_message.as_option().into_iter().flat_map(|all| all.contacts.iter());
+    let vcards = message.contact_message.as_option().into_iter().chain(many).map(|c| c.vcard.as_deref().map_or_else(|| card::build(c.display_name.as_deref().unwrap_or_default(), ""), str::to_owned));
+    vcards.collect::<Vec<_>>().join(card::SEP)
+}
+
 pub fn content(message: &wa::Message) -> Option<(Kind, String, Option<Media>)> {
     let base = message.get_base_message();
     let message = base.lottie_sticker_message.as_option().and_then(|wrapped| wrapped.message.as_option()).unwrap_or(base);
@@ -76,6 +83,7 @@ pub fn content(message: &wa::Message) -> Option<(Kind, String, Option<Media>)> {
             let media = Media { name: kind.file(&mime), size: clip.file_length.unwrap_or_default(), w: clip.seconds.unwrap_or_default(), hash: digest(clip.file_sha256.as_deref()), desc: clip.encode_to_vec(), thumb: clip.waveform.clone().unwrap_or_default(), mime, ..Media::default() };
             (kind, String::new(), Some(media))
         }
+        Kind::Contact => (kind, cards(message), None),
         _ => (kind, format!("[{kind}]"), None),
     })
 }

@@ -6,6 +6,7 @@ pub mod link;
 pub mod lottie;
 pub mod attachment;
 pub mod call;
+pub mod card;
 pub mod dialog;
 mod journal;
 mod wave;
