@@ -4,14 +4,14 @@ use blenderui::prelude::*;
 use blenderui::vlist::{ItemSource, VecSource};
 
 use super::image::arrived;
-use super::mention;
+use super::mention::{self, Rank};
 use super::reply::reached;
 use super::sticker;
 use super::style::plain;
-use super::rows::{append, revised, shrink, Revision, balloted, mark, new_thread, prepend, restyled, tallied, Thread};
+use super::rows::{append, revised, shrink, Revision, balloted, mark, new_thread, prepend, reshaped, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::event;
-use crate::backend::model::{Row, State, EVERYONE, ME};
+use crate::backend::model::{Member, Row, State, EVERYONE, ME};
 use crate::storage::avatars;
 use crate::storage::messages::RECENT;
 use crate::utils;
@@ -26,6 +26,7 @@ pub struct Chat {
     pub by: String,
     pub avatar: SharedString,
     pub people: BTreeMap<String, String>,
+    pub roster: Vec<Member>,
     pub unread: u32,
     pub archived: bool,
     pub pinned: bool,
@@ -46,7 +47,10 @@ pub struct Chats {
 impl Chat {
     fn meet(&mut self, from: &str, by: &str) {
         if !from.is_empty() && !by.is_empty() {
-            self.people.insert(from.into(), by.into());
+            mention::learn(from, by, Rank::Push);
+            if self.people.insert(from.into(), by.into()).is_none() && !mention::saved(from) {
+                event::contacts();
+            }
         }
     }
 
@@ -60,6 +64,11 @@ impl Chats {
     #[must_use]
     pub fn new(selected: Signal<usize>) -> Self {
         Self { list: Vec::new(), index: HashMap::new(), sidebar: None, selected }
+    }
+
+    #[must_use]
+    pub fn jid(&self, at: usize) -> Option<String> {
+        self.list.get(at).map(|c| c.jid.clone())
     }
 
     fn at(&self, jid: &str) -> Option<usize> {
@@ -80,7 +89,7 @@ fn ensure(chats: &mut Chats, cx: &mut App, jid: String) -> usize {
     chats.at(&jid).unwrap_or_else(|| {
         let name = utils::user(&jid).to_string();
         chats.index.insert(jid.as_str().into(), chats.list.len());
-        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), people: BTreeMap::new(), unread: 0, archived: false, pinned: false, muted: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
+        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), people: BTreeMap::new(), roster: Vec::new(), unread: 0, archived: false, pinned: false, muted: false, asked: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
         chats.list.len() - 1
     })
 }
@@ -104,7 +113,7 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
     chat.meet(&row.from, &row.by);
     if !name.is_empty() {
         chat.name = tidy(name);
-        mention::learn(&chat.jid, &chat.name);
+        mention::learn(&chat.jid, &chat.name, Rank::Chat);
     }
     let fresh = row.ts >= chat.ts;
     if sticker::wanted(&row) {
@@ -180,7 +189,8 @@ pub fn status(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, state: State
     flag(chats, cx, jid, id, |d| d[STATE_AT] = State::from_repr(d[STATE_AT]).unwrap_or_default().advance(state) as u8);
 }
 
-pub fn rename(chats: &mut Chats, cx: &mut App, jid: &str, name: &str) {
+pub fn rename(chats: &mut Chats, cx: &mut App, jid: &str, name: &str, saved: bool) {
+    mention::learn(jid, name, if saved { Rank::Saved } else { Rank::Chat });
     if let (Some(at), Some(sidebar)) = (chats.at(jid), chats.sidebar) {
         let chat = &mut chats.list[at];
         chat.name = tidy(name);
@@ -227,12 +237,18 @@ pub fn arrive(chats: &mut Chats, cx: &mut App, jid: &str, id: &str, path: String
     }
 }
 
-pub fn crew(chats: &mut Chats, jid: &str, members: Vec<String>, everyone: bool) {
+pub fn crew(chats: &mut Chats, jid: &str, roster: Vec<Member>, everyone: bool) {
     let Some(chat) = chats.get_mut(jid) else { return };
-    for member in members.into_iter().filter(|m| utils::user(m) != ME) {
-        let name = mention::name(&member);
-        chat.people.entry(member).or_insert(name);
+    for member in roster.iter().filter(|m| !m.me) {
+        mention::learn(&member.jid, &member.name, Rank::Push);
+        if !chat.people.contains_key(&member.jid) {
+            chat.people.insert(member.jid.clone(), mention::name(&member.jid));
+            if !mention::saved(&member.jid) {
+                event::contacts();
+            }
+        }
     }
+    chat.roster = roster;
     if everyone {
         chat.people.insert(EVERYONE.into(), EVERYONE.into());
     } else {
@@ -331,6 +347,15 @@ pub fn trim(chats: &mut Chats, cx: &mut App, jid: &str) {
 #[must_use]
 pub fn loaded(chats: &Chats, cx: &App, jid: &str) -> usize {
     chats.get(jid).map_or(0, |c| c.thread.read(cx).source.len())
+}
+
+pub fn rephrase(chats: &Chats, cx: &mut App) {
+    for chat in &chats.list {
+        chat.thread.update(cx, |state, cx| {
+            reshaped(state);
+            cx.notify();
+        });
+    }
 }
 
 pub fn restyle(chats: &mut Chats, cx: &mut App) {

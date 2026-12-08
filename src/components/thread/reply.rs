@@ -1,7 +1,7 @@
 use blenderui::vlist::{ItemSource, List, PaintSink, Rect, Rgba, VecSource};
 
 use super::embed::clip;
-use super::mention::name;
+use super::mention::{name, resolve};
 use super::person::legible;
 use super::style::{plain as trimmed, reveal, Style, MINE};
 use crate::backend::kind::Kind;
@@ -52,7 +52,7 @@ pub fn draw(sink: &mut dyn PaintSink, at: Rect, reply: &Reply, k: f32, (ink, qui
         sink.text(at.x + PAD * k + dx, at.y + (PAD + NAME / 2.0) * k, &tag, 13.0 * k, legible(&who, back));
     }
     if reply.image.is_empty() {
-        let line = clip(sink, &reply.text, 13.0 * k, width);
+        let line = clip(sink, &resolve(&reply.text).0, 13.0 * k, width);
         sink.text(at.x + PAD * k, at.y + (PAD + NAME + LINE / 2.0) * k, &line, 13.0 * k, quiet);
     } else {
         sink.image(Rect::new(at.x + PAD * k, at.y + (PAD + NAME + SPACE) * k, THUMB * k, THUMB * k), &reply.image);

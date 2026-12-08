@@ -4,7 +4,8 @@ use std::ops::Range;
 use blenderui::prelude::*;
 
 use super::picker::supported;
-use crate::components::thread::{swatch, Chats};
+use crate::components::thread::{name, swatch, Chats};
+use crate::backend::model::EVERYONE;
 use crate::utils;
 
 const REACH: usize = 32;
@@ -34,10 +35,11 @@ struct Entry {
 }
 
 pub fn crowd<R>(inbox: Signal<Chats>, chat: usize, f: impl FnOnce(&People) -> R) -> R {
-    inbox.with(|c| match c.list.get(chat).filter(|c| utils::is_group(&c.jid)) {
-        Some(c) => f(&c.people),
-        None => f(&People::new()),
-    })
+    let who: People = inbox.with(|c| match c.list.get(chat).filter(|c| utils::is_group(&c.jid)) {
+        Some(c) => c.people.keys().map(|jid| (jid.clone(), if jid == EVERYONE { EVERYONE.into() } else { name(jid) })).collect(),
+        None => People::new(),
+    });
+    f(&who)
 }
 
 fn trigger(text: &str, mark: char, shortest: usize) -> Option<(usize, &str)> {
@@ -196,8 +198,8 @@ pub fn Shortcodes(draft: Signal<String>, list: Shortcode, inbox: Signal<Chats>, 
                             Some(glyph) => rsx! { <span class="size-6 flex items-center justify-center text-xl">{glyph}</span> },
                             None => rsx! { <span class="size-6 rounded-full flex items-center justify-center text-xs text-white" style={swatch(&entry.name)}>{utils::initial(&entry.name)}</span> },
                         }}
-                        <span class="truncate">{entry.name.clone()}</span>
-                        <span class="text-xs text-[color:var(--wz-muted)]">{entry.hint.clone()}</span>
+                        <span class="truncate">{entry.name}</span>
+                        <span class="text-xs text-[color:var(--wz-muted)]">{entry.hint}</span>
                     </div>
                 }}
             </div>

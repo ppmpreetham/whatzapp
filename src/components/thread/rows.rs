@@ -40,6 +40,11 @@ pub enum Revision {
 fn shaped(style: &mut Style, id: u64, raw: &str, (mine, poll, edited): (bool, bool, bool)) -> String {
     let (text, tags) = mention::resolve(raw);
     let marks = format::marked(&text, &tags);
+    if tags.is_empty() {
+        style.raws.remove(&id);
+    } else {
+        style.raws.insert(id, raw.into());
+    }
     if marks.is_empty() {
         style.marks.remove(&id);
     } else {
@@ -73,6 +78,19 @@ pub(super) fn revised(list: &mut List<VecSource, Style>, record: u64, change: Re
     view.edited(i, bytes, text.len() as u64);
 }
 
+pub(super) fn reshaped(list: &mut List<VecSource, Style>) {
+    let List { source: v, view, style, .. } = list;
+    let ids: Vec<u64> = style.raws.keys().copied().collect();
+    for id in ids {
+        let Some((i, old)) = v.index_of(id).and_then(|i| Some((i, v.get(i)?))) else { continue };
+        let (mine, bytes, edited) = (old.sender == MINE, old.text.len() as u64, old.data.get(EDIT_AT).is_some_and(|b| *b != 0));
+        let Some(raw) = style.raws.remove(&id) else { continue };
+        let text = shaped(style, id, &raw, (mine, style.polls.contains_key(&id), edited));
+        v.set_text(i, &text);
+        view.edited(i, bytes, text.len() as u64);
+    }
+}
+
 pub(super) fn shrink(list: &mut List<VecSource, Style>, keep: usize) -> Option<u64> {
     let List { source: v, view, style, .. } = list;
     let cut = v.len().checked_sub(keep).filter(|cut| *cut > 0)?;
@@ -86,7 +104,7 @@ pub(super) fn shrink(list: &mut List<VecSource, Style>, keep: usize) -> Option<u
 pub(super) fn append(list: &mut List<VecSource, Style>, row: Row) {
     let List { source: v, view, style, .. } = list;
     let n = v.len();
-    mention::learn(&row.from, &row.by);
+    mention::learn(&row.from, &row.by, mention::Rank::Push);
     let (mine, is_poll) = (row.mine, row.poll.is_some());
     let sender = person::run(mine, &row.by);
     let first = n == 0 || v.get(n - 1).is_some_and(|p| p.sender != sender);
@@ -133,7 +151,7 @@ pub(super) fn prepend(list: &mut List<VecSource, Style>, rows: &[Row]) -> u64 {
         .iter()
         .enumerate()
         .map(|(i, row)| {
-            mention::learn(&row.from, &row.by);
+            mention::learn(&row.from, &row.by, mention::Rank::Push);
             let text = shaped(style, base + i as u64, body(row.kind, &row.text), (row.mine, row.poll.is_some(), row.edited));
             let mut d = Data::default();
             d[TAIL_AT] = u8::from(sender(i + 1) != sender(i));

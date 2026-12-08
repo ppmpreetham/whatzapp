@@ -8,7 +8,7 @@ use crate::backend::event::{self, Event};
 use crate::backend::init;
 use crate::backend::session::Session;
 use crate::components::sidebar::filter;
-use crate::components::thread::{arrive, crew, revise, Revision, ballots, avatar, bump, flags, launch, loaded, older, pin, push, rename, status, tally, trim, wanted};
+use crate::components::thread::{arrive, crew, revise, Revision, ballots, avatar, bump, flags, launch, loaded, older, pin, push, rename, rephrase, status, tally, trim, wanted};
 use crate::hub::Hub;
 
 const BATCH: usize = 256;
@@ -22,10 +22,11 @@ pub fn start(ui: UiSender, hub: Hub) {
     std::thread::spawn(move || {
         while let Some(first) = events.blocking_recv() {
             let batch: Vec<Event> = std::iter::once(first).chain(std::iter::from_fn(|| events.try_recv().ok())).take(BATCH).collect();
+            let named = batch.iter().any(|event| matches!(event, Event::Name { .. }));
             let cards = batch.iter().any(|event| matches!(event, Event::Message { .. } | Event::Chat { .. } | Event::Unread(_) | Event::Name { .. } | Event::Avatar { .. } | Event::Edited { .. } | Event::Deleted { .. }));
             ui.send(move |cx| {
                 let messages = batch.into_iter().fold(false, |seen, event| apply(hub, cx, event) | seen);
-                settle(hub, cx, messages, cards);
+                settle(hub, cx, (messages, cards, named));
             });
         }
     });
@@ -38,7 +39,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
             inbox.update(|c| push(c, cx, chat, &name, row));
             return true;
         }
-        Event::Status { chat, id, state } => inbox.update(|c| status(c, cx, &chat, &id, state)),
+        Event::Status { chat, id, state, .. } => inbox.update(|c| status(c, cx, &chat, &id, state)),
         Event::Chat { chat, unread, archived, pinned, muted } => inbox.update(|c| flags(c, cx, &chat, unread, archived, pinned, muted)),
         Event::Unread(chat) => unread(hub, cx, &chat),
         Event::Me(path) => hub.me.set(path),
@@ -46,10 +47,9 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Picked(file) => hub.upload.update(|files| files.push(file)),
         Event::Pack { id, ok } => crate::icons::finish(hub, cx, &id, ok),
         Event::Tally { chat, id, counts } => inbox.update(|c| tally(c, cx, &chat, &id, counts)),
-        Event::Vote { .. } | Event::Reaction { .. } => {}
         Event::Image { chat, id, path } => inbox.update(|c| arrive(c, cx, &chat, &id, path)),
         Event::Avatar { chat, path } => inbox.update(|c| avatar(c, cx, &chat, path)),
-        Event::Name { chat, name, .. } => inbox.update(|c| rename(c, cx, &chat, &name)),
+        Event::Name { chat, name, saved } => inbox.update(|c| rename(c, cx, &chat, &name, saved)),
         Event::Older { chat, rows, loaded } => inbox.update(|c| older(c, cx, &chat, &rows, loaded)),
         Event::Trim(chat) => inbox.update(|c| trim(c, cx, &chat)),
         Event::Open(jid, name) => {
@@ -75,8 +75,8 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
             }
             hub.show(|screen| screen.call = call);
         }
-        Event::Seen { .. } => {}
-        Event::Members { chat, jids, everyone } => inbox.update_untracked(|c| crew(c, &chat, jids, everyone)),
+        Event::Seen { .. } | Event::Vote { .. } | Event::Reaction { .. } => {}
+        Event::Members { chat, roster, everyone } => inbox.update(|c| crew(c, &chat, roster, everyone)),
         Event::Edited { chat, id, text } => inbox.update(|c| revise(c, cx, &chat, &id, Revision::Edit(text))),
         Event::Deleted { chat, id, everyone } => inbox.update(|c| revise(c, cx, &chat, &id, if everyone { Revision::Revoke } else { Revision::Forget })),
         Event::Font { file, ok } => crate::fonts::finish(hub, &file, ok),
@@ -102,7 +102,10 @@ fn session(hub: Hub, event: Event) {
     hub.session.update(|s| *s = std::mem::take(s).next(event));
 }
 
-fn settle(hub: Hub, cx: &mut blenderui::App, messages: bool, cards: bool) {
+fn settle(hub: Hub, cx: &mut blenderui::App, (messages, cards, named): (bool, bool, bool)) {
+    if named {
+        hub.inbox.with(|c| rephrase(c, cx));
+    }
     let jids = hub.inbox.update_untracked(wanted);
     if !jids.is_empty() {
         event::avatars(jids);

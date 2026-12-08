@@ -6,7 +6,7 @@ use super::attachment::Attachment;
 use super::call::{Act, Call, Side};
 use super::card;
 use super::kind::Kind;
-use super::model::{Row, State};
+use super::model::{Member, Row, State};
 use super::quote::Quote;
 
 pub enum Event {
@@ -17,7 +17,7 @@ pub enum Event {
     Offline,
     Failed(String),
     Message { chat: String, name: String, row: Row },
-    Status { chat: String, id: String, state: State },
+    Status { chat: String, id: String, state: State, at: u64 },
     Name { chat: String, name: String, saved: bool },
     Avatar { chat: String, path: String },
     Me(String),
@@ -40,7 +40,7 @@ pub enum Event {
     Call(Option<Call>),
     Picture(Side),
     Edited { chat: String, id: String, text: String },
-    Members { chat: String, jids: Vec<String>, everyone: bool },
+    Members { chat: String, roster: Vec<Member>, everyone: bool },
     Seen { chat: String, id: String, who: String },
     Deleted { chat: String, id: String, everyone: bool },
 }
@@ -59,7 +59,8 @@ pub enum Outgoing {
     File { chat: String, path: String, caption: String, id: String },
     Call(Act),
     Edit { chat: String, id: String, text: String },
-    Members(String),
+    Members { chat: String, fresh: bool },
+    Contacts,
     Forward { chat: String, id: String, to: String },
     Delete { chat: String, id: String, everyone: bool },
 }
@@ -125,7 +126,15 @@ pub fn forward(chat: &str, id: &str, to: &str) {
 }
 
 pub fn members(chat: &str) {
-    queue(Outgoing::Members(chat.into()));
+    queue(Outgoing::Members { chat: chat.into(), fresh: false });
+}
+
+pub fn contacts() {
+    queue(Outgoing::Contacts);
+}
+
+pub fn roster(chat: &str) {
+    queue(Outgoing::Members { chat: chat.into(), fresh: true });
 }
 
 pub fn edit(chat: &str, id: &str, text: &str) {

@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::events::Event as Wa;
 use whatsapp_rust::{AppStateResyncMode, WAPatchName};
@@ -5,14 +7,15 @@ use whatsapp_rust::{AppStateResyncMode, WAPatchName};
 use super::identity::canon;
 use super::publish;
 use crate::backend::event::Event;
-use crate::storage::db;
+
+static RUNNING: AtomicBool = AtomicBool::new(false);
 
 pub async fn resync(client: &Client) {
-    if db::contacts_due() {
-        match client.resync_app_state([WAPatchName::CriticalUnblockLow, WAPatchName::RegularLow], AppStateResyncMode::Snapshot).await {
-            Ok(report) if report.all_synced() => db::contacts_done(),
-            other => log::warn!("contacts resync: {other:?}"),
+    if !RUNNING.swap(true, Ordering::SeqCst) {
+        if let Err(e) = client.resync_app_state([WAPatchName::CriticalUnblockLow, WAPatchName::RegularLow], AppStateResyncMode::Snapshot).await {
+            log::warn!("contacts resync: {e:?}");
         }
+        RUNNING.store(false, Ordering::SeqCst);
     }
 }
 
