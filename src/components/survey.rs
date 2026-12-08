@@ -25,6 +25,7 @@ pub fn Survey(hub: Hub) {
                     <textarea id="poll-question" autofocus="true" class={FIELD} rows="1" live="true" placeholder="Ask a question" value={question.get()}
                               onInput={move |e| question.set(e.value.replace('\n', ""))} />
                 </label>
+                <div class="shrink-0 px-5 pt-1 pb-1.5 text-xs text-[color:var(--wz-muted)]">"Options"</div>
                 <div class="flex-1 min-h-0 overflow-y-auto">
                     {for (at, text) in options.get().into_iter().enumerate() {
                         <label class={BOX}>
