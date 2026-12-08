@@ -32,7 +32,7 @@ pub fn Conversation(name: SharedString, avatar: SharedString, chat: usize, inbox
             <Header name={name} avatar={avatar} find={find} inbox={inbox} chat={chat} busy={busy} />
             <FindBar find={find} inbox={inbox} chat={chat} />
             <Feed inbox={inbox} chat={chat} view={view} reply={reply} edit={edit} forward={forward} />
-            <Composer inbox={inbox} chat={chat} shift={shift} list={list} reply={reply} edit={edit} poll={poll} />
+            <Composer inbox={inbox} chat={chat} shift={shift} list={list} reply={reply} edit={edit} forward={forward} poll={poll} />
         </div>
     }
 }

@@ -6,7 +6,7 @@ use crate::backend::kind::Kind;
 const ITEMS: [(Kind, &str); 6] = [(Kind::Poll, "poll"), (Kind::Contact, "contact"), (Kind::Document, "document"), (Kind::Image, "photo"), (Kind::Video, "video"), (Kind::Audio, "audio")];
 
 #[component]
-pub fn Attach(poll: Signal<bool>) {
+pub fn Attach(poll: Signal<bool>, forward: Signal<Option<(String, String)>>) {
     let open = use_signal(false);
 
     rsx! {
@@ -20,8 +20,10 @@ pub fn Attach(poll: Signal<bool>) {
                         {for (kind, icon) in ITEMS {
                             <div class="w-20 h-20 flex flex-col items-center justify-center gap-2 rounded-lg cursor-pointer hover:bg-[color:var(--wz-chip)]" onClick={move |_, w, _| {
                                 open.set(false);
-                                if kind == Kind::Poll {
-                                    poll.set(true);
+                                match kind {
+                                    Kind::Poll => poll.set(true),
+                                    Kind::Contact => forward.set(Some((String::new(), String::new()))),
+                                    _ => {}
                                 }
                                 if matches!(kind, Kind::Document | Kind::Image | Kind::Video | Kind::Audio) {
                                     dialog::pick(kind);

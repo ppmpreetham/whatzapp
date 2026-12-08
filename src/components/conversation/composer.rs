@@ -12,7 +12,7 @@ use crate::components::thread::Chats;
 use crate::prefs;
 
 #[component]
-pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Shortcode, reply: Signal<Option<Quote>>, edit: Signal<Option<(String, String)>>, poll: Signal<bool>) {
+pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Shortcode, reply: Signal<Option<Quote>>, edit: Signal<Option<(String, String)>>, forward: Signal<Option<(String, String)>>, poll: Signal<bool>) {
     let draft = use_signal(String::new());
     let ready = draft.with(|d| !d.trim().is_empty());
 
@@ -50,7 +50,7 @@ pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Sh
             <div class="flex items-end gap-2">
             <Shortcodes draft={draft} list={list} inbox={inbox} chat={chat} />
             <Emoji pick={Pick::Draft(draft, "composer")} right={false} />
-            <Attach poll={poll} />
+            <Attach poll={poll} forward={forward} />
             <label class="relative flex-1 min-w-0 flex items-center min-h-10 px-3.5 rounded-[20px] bg-[color:var(--wz-surface)] text-[color:var(--wz-fg)] focus-within:bg-[color:var(--wz-chip)]">
                 <Chips draft={draft} marks={list.marks} />
                 <textarea id="composer" class="flex-1 min-w-0 py-2.5 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)] field-sizing-content max-h-32" rows="1" live="true" placeholder="Type a message"
