@@ -6,7 +6,7 @@ use super::react::{apply, reaction};
 use super::revise::revision;
 use super::vote::{self, cast};
 use crate::backend::event::Event;
-use crate::backend::link::preview;
+use crate::backend::link::{preview, sharpen};
 use crate::backend::kind::Kind;
 use crate::backend::media::{content, Media};
 use crate::backend::model::{Row, State, ME};
@@ -45,6 +45,9 @@ pub async fn incoming(ctx: &MessageContext) {
     } else if let Some(mut event) = content(&ctx.message).map(message).or_else(|| pin(&ctx.message, &chat)) {
         if let Event::Message { row, .. } = &mut event {
             normalize(&ctx.client, row).await;
+            if let Some(link) = &mut row.link {
+                sharpen(&ctx.client, &ctx.message, link).await;
+            }
         }
         let unread = !source.is_from_me && matches!(event, Event::Message { .. });
         publish(event);

@@ -1,7 +1,10 @@
 use blenderui::prelude::*;
+
+use crate::components::modal::modal;
 use blenderui::vlist::{ItemSource, List, VecSource};
 
 use super::mention;
+use crate::components::dot::Dot;
 use super::style::Style;
 use crate::backend::event;
 use crate::backend::poll::Poll;
@@ -17,33 +20,44 @@ pub fn answer(i: usize, option: usize, list: &List<VecSource, Style>, jid: &str)
     event::vote(jid, id, picked);
 }
 
+type Tally = (String, usize, usize, Vec<(String, String)>);
+
 #[component]
 pub fn Ballot(poll: Poll, shown: Signal<Option<Poll>>) {
-    let rows: Vec<(String, String, Vec<String>)> = poll
+    let total: usize = poll.votes.iter().map(Vec::len).sum();
+    let rows: Vec<Tally> = poll
         .options
         .iter()
         .enumerate()
         .map(|(i, name)| {
-            let who: Vec<String> = poll.votes.get(i).into_iter().flatten().map(|v| mention::name(v)).collect();
-            (name.clone(), who.len().to_string(), who)
+            let who: Vec<(String, String)> = poll.votes.get(i).into_iter().flatten().map(|v| (v.clone(), mention::name(v))).collect();
+            (name.clone(), who.len(), (who.len() * 100).checked_div(total).unwrap_or(0), who)
         })
         .collect();
 
     rsx! {
-        <div class="absolute inset-0 z-20 flex items-center justify-center bg-black/50" onClick={move |_, w, _| { shown.set(None); w.repaint(); }}>
-            <div class="w-80 max-h-[80%] overflow-y-auto p-4 flex flex-col gap-3 rounded-xl border bg-[color:var(--wz-surface)]" style="border-color:var(--wz-border)" onClick={move |_, _, cx| cx.stop_propagation()}>
-                {for (name, count, who) in rows {
-                    <div class="flex flex-col gap-1">
-                        <div class="flex justify-between gap-4 text-sm font-medium">
-                            <span>{name}</span>
-                            <span class="text-[color:var(--wz-muted)]">{count}</span>
+        {modal(move || shown.set(None), "w-[360px]", rsx! {
+                <div class="shrink-0 px-5 pt-5 pb-3 flex items-baseline justify-between">
+                    <span class="text-base font-semibold">"Votes"</span>
+                    <span class="text-xs text-[color:var(--wz-muted)]">{format!("{total} vote{}", if total == 1 { "" } else { "s" })}</span>
+                </div>
+                <div class="flex-1 min-h-0 overflow-y-auto px-5 pb-5 flex flex-col gap-5">
+                    {for (name, count, pct, who) in rows {
+                        <div class="flex flex-col gap-2">
+                            <div class="flex items-baseline justify-between gap-4">
+                                <span class="text-sm font-medium">{name}</span>
+                                <span class="shrink-0 text-xs tabular-nums text-[color:var(--wz-muted)]">{format!("{count} \u{00B7} {pct}%")}</span>
+                            </div>
+                            <div class="h-1 rounded-full bg-[color:var(--wz-chip)]"><div class="h-1 rounded-full bg-[color:var(--wz-accent)]" style={format!("width:{pct}%")} /></div>
+                            {for (jid, voter) in who {
+                                <div class="flex items-center gap-3 h-8">
+                                    <Dot jid={jid} size={24.0} style={String::new()} />
+                                    <span class="truncate text-sm">{voter}</span>
+                                </div>
+                            }}
                         </div>
-                        {for v in who {
-                            <span class="text-xs text-[color:var(--wz-muted)]">{v}</span>
-                        }}
-                    </div>
-                }}
-            </div>
-        </div>
+                    }}
+                </div>
+        })}
     }
 }

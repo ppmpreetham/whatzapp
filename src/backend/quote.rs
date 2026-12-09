@@ -1,5 +1,6 @@
 use whatsapp_rust::prelude::*;
 
+use super::card;
 use super::kind::Kind;
 use super::media::{content, Media};
 
@@ -14,7 +15,11 @@ pub struct Quote {
 
 impl Quote {
     pub fn line(&self) -> String {
-        if self.text.is_empty() { self.kind.to_string() } else { self.text.lines().next().unwrap_or_default().to_string() }
+        match (self.kind, self.text.is_empty()) {
+            (_, true) => self.kind.to_string(),
+            (Kind::Contact, _) => card::title(&card::split(&self.text)),
+            _ => self.text.lines().next().unwrap_or_default().to_string(),
+        }
     }
 }
 
