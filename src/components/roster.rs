@@ -1,4 +1,6 @@
 use blenderui::prelude::*;
+
+use super::modal::modal;
 use blenderui::vlist::{theme_palette, variable_list, ItemPainter, Lines, List, ListState, Message, Options, PaintSink, Palette, Record, Rect, Rgba, VecSource, SCROLLBAR_WIDTH};
 
 use super::face;
@@ -112,13 +114,11 @@ pub fn Roster(inbox: Signal<Chats>, selected: Signal<usize>, crew: Crew) {
     let open = crew.open;
 
     rsx! {
-        <div class="absolute inset-0 z-30 flex items-center justify-center" style={format!("background-color:rgba(0,0,0,0.55);{}", theme::vars())} onClick={move |_, w, _| { open.set(false); w.repaint(); }}>
-            <div class="w-[380px] max-h-[80%] flex flex-col rounded-2xl overflow-hidden shadow-2xl bg-[color:var(--wz-surface)] text-[color:var(--wz-fg)]" onClick={move |_, _, cx| cx.stop_propagation()}>
+        {modal(move || open.set(false), "w-[380px]", rsx! {
                 <div class="shrink-0 px-5 pt-5 pb-2 text-base font-semibold">{format!("{count} member{}", if count == 1 { "" } else { "s" })}</div>
                 <div class="h-[480px] max-h-full min-h-0">
                     {crew.list.get().map(|list| rsx! { {variable_list(&list).size_full()} })}
                 </div>
-            </div>
-        </div>
+        })}
     }
 }

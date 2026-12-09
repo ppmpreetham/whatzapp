@@ -8,6 +8,7 @@ use super::card;
 use super::kind::Kind;
 use super::model::{Member, Row, State};
 use super::quote::Quote;
+use crate::update::Stage;
 
 pub enum Event {
     Qr(String),
@@ -43,6 +44,20 @@ pub enum Event {
     Members { chat: String, roster: Vec<Member>, everyone: bool },
     Seen { chat: String, id: String, who: String },
     Deleted { chat: String, id: String, everyone: bool },
+    Update(Stage),
+    Vault,
+    Locked { chat: String, on: bool },
+    Label { id: String, name: String, deleted: bool },
+    Tagged { label: String, chat: String, on: bool },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Mark {
+    Read(bool),
+    Pin(bool),
+    Archive(bool),
+    Mute(bool),
+    Lock(bool),
 }
 
 pub enum Outgoing {
@@ -61,6 +76,9 @@ pub enum Outgoing {
     Edit { chat: String, id: String, text: String },
     Members { chat: String, fresh: bool },
     Contacts,
+    Mark { chat: String, mark: Mark },
+    Label { name: String },
+    Tag { chat: String, label: String, on: bool },
     Forward { chat: String, id: String, to: String },
     Delete { chat: String, id: String, everyone: bool },
 }
@@ -131,6 +149,18 @@ pub fn members(chat: &str) {
 
 pub fn contacts() {
     queue(Outgoing::Contacts);
+}
+
+pub fn label(name: &str) {
+    queue(Outgoing::Label { name: name.into() });
+}
+
+pub fn tag(chat: &str, label: &str, on: bool) {
+    queue(Outgoing::Tag { chat: chat.into(), label: label.into(), on });
+}
+
+pub fn mark(chat: &str, mark: Mark) {
+    queue(Outgoing::Mark { chat: chat.into(), mark });
 }
 
 pub fn roster(chat: &str) {

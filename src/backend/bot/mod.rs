@@ -5,6 +5,8 @@ mod forward;
 mod group;
 mod history;
 mod identity;
+mod labels;
+mod mark;
 mod live;
 mod pull;
 mod react;
@@ -59,10 +61,12 @@ pub async fn run(outbox: &mut UnboundedReceiver<Outgoing>) -> Exit {
             });
         })
         .on_logged_out(|_| async { LOGGED_OUT.store(true, Ordering::SeqCst) })
-        .on_event_for(&[EventKind::HistorySync, EventKind::Receipt, EventKind::ContactUpdate, EventKind::ArchiveUpdate, EventKind::MarkChatAsReadUpdate, EventKind::PinUpdate, EventKind::MuteUpdate, EventKind::IncomingCall, EventKind::MissedCall, EventKind::CallEndedElsewhere], |event, client| async move {
+        .on_event_for(&[EventKind::HistorySync, EventKind::Receipt, EventKind::ContactUpdate, EventKind::LockChatUpdate, EventKind::LabelEditUpdate, EventKind::LabelAssociationUpdate, EventKind::ArchiveUpdate, EventKind::MarkChatAsReadUpdate, EventKind::PinUpdate, EventKind::MuteUpdate, EventKind::IncomingCall, EventKind::MissedCall, EventKind::CallEndedElsewhere], |event, client| async move {
             history::sync(&event, &client).await;
             receipts::receipt(&event, &client).await;
             contacts::contact(&event, &client).await;
+            labels::sync(&event, &client).await;
+            mark::sync(&event, &client).await;
             receipts::marks(&event, &client).await;
             call::event(&event, &client).await;
         })
@@ -119,6 +123,9 @@ async fn handle(client: Arc<Client>, out: Outgoing) {
         Outgoing::File { chat, path, caption, id } => file::enqueue(&client, chat, path, caption, id).await,
         Outgoing::Forward { chat, id, to } => forward::forward(&client, chat, id, to).await,
         Outgoing::Contacts => contacts::resync(&client).await,
+        Outgoing::Mark { chat, mark } => mark::apply(&client, chat, mark).await,
+        Outgoing::Label { name } => labels::make(&client, name).await,
+        Outgoing::Tag { chat, label, on } => labels::tag(&client, chat, label, on).await,
         Outgoing::Members { chat, fresh } => group::members(&client, chat, fresh).await,
         Outgoing::Edit { chat, id, text } => revise::edit(&client, chat, id, text).await,
         Outgoing::Delete { chat, id, everyone } => revise::delete(&client, chat, id, everyone).await,

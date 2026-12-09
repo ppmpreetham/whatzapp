@@ -5,13 +5,14 @@ use super::ROUND;
 use crate::backend::call::Act;
 use crate::backend::event;
 use crate::components::roster::Crew;
+use crate::hub::Hub;
 use crate::components::thread::Chats;
 use crate::utils::{cx, initial, is_group};
 
 const CALLS: [(&str, &str, &str, bool); 2] = [("audio", "public/icons/phone.svg", "Audio call", false), ("video", "public/icons/video.svg", "Video call", true)];
 
 #[component]
-pub fn Header(name: SharedString, avatar: SharedString, find: Find, inbox: Signal<Chats>, chat: usize, roster: Crew, busy: Signal<bool>) {
+pub fn Header(name: SharedString, avatar: SharedString, find: Find, inbox: Signal<Chats>, chat: usize, roster: Crew, busy: Signal<bool>, hub: Hub) {
     let initial = initial(&name);
     let members = inbox.with(|c| c.list.get(chat).filter(|c| is_group(&c.jid)).map_or(0, |c| c.roster.len()));
 
@@ -36,6 +37,9 @@ pub fn Header(name: SharedString, avatar: SharedString, find: Find, inbox: Signa
             <div class="shrink-0 flex gap-1 -mr-1.5">
                 <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} onClick={move |_, w, _| { let open = !find.open.get(); find.open.set(open); w.focus_input(if open { "find" } else { "composer" }); }}>
                     <img src="public/icons/search.svg" width="16" height="16" />
+                </div>
+                <div class={cx(&[ROUND, "size-8 cursor-pointer hover:bg-[color:var(--wz-chip)]"])} onClick={move |_, w, cx| { if let Some(jid) = inbox.with(|c| c.jid(chat)) { hub.toggle(&jid, cx); w.repaint(); } }}>
+                    <img src="public/icons/lock.svg" width="16" height="16" />
                 </div>
                 {for (key, icon, tip, video) in CALLS {
                     <div class="group relative flex">

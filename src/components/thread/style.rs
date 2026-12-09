@@ -14,6 +14,7 @@ use super::audio::{self, Audio};
 use super::contact::{self, Contact};
 use super::document::{self, Document};
 use super::reply::{self, Reply};
+use super::save;
 use super::embed::{Embed, CARD};
 use super::format;
 use super::image::{Picture, INSET, UNDER};
@@ -447,6 +448,11 @@ impl ItemPainter for Style {
             let foot = Rect::new(bx, by + bh - (PAD_Y + poll::FOOT) * scale, bw, poll::FOOT * scale);
             poll::foot(sink, foot, scale, &inks);
             hot.push((foot, poll::VOTES));
+        }
+        if self.kept(rec.id).is_some() {
+            let at = save::area(Rect::new(bx, by, bw, bh), mine, scale);
+            save::draw(sink, at, self.muted.opacity(0.35));
+            hot.push((at, save::PART));
         }
         if !hot.is_empty() {
             self.links.borrow_mut().insert(rec.id, hot);

@@ -4,6 +4,7 @@ use whatsapp_rust::wacore_binary::JidExt;
 use whatsapp_rust::{ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType};
 
 use super::event::{emit, Event};
+use super::model::ME;
 use crate::storage::avatars;
 
 static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -22,7 +23,10 @@ pub async fn mine(client: &Client) {
         Some(path) => Some(path),
         None => download(client, &me).await,
     };
-    found.into_iter().for_each(|path| emit(Event::Me(path)));
+    if let Some(path) = found {
+        avatars::alias(ME, &path);
+        emit(Event::Me(path));
+    }
 }
 
 async fn resolve(client: &Client, chat: &str) -> Option<String> {

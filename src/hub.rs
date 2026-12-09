@@ -7,17 +7,19 @@ use blenderui::shell::Tray;
 use blenderui::{vars, Image, WindowId};
 
 use crate::backend::attachment::Attachment;
-use crate::backend::event::{emit, Event};
+use crate::backend::event::{self, emit, Event, Mark};
 use crate::backend::call::Call;
 use crate::backend::quote::Quote;
 use crate::backend::session::Session;
 use crate::components::conversation::{Find, Shortcode};
 use crate::components::roster::Crew;
+use crate::components::sidebar::Point;
 use crate::components::sidebar::{filter, Sidebar, Tab};
-use crate::components::thread::Chats;
+use crate::components::thread::{self, Chats};
 use crate::fonts::{self, Phase};
 use crate::icons;
 use crate::prefs::{self, Embed};
+use crate::update::Stage;
 
 #[derive(Clone, Default)]
 pub struct Screen {
@@ -50,6 +52,10 @@ pub struct Hub {
     pub forward: Signal<Option<(String, String)>>,
     pub poll: Signal<bool>,
     pub roster: Crew,
+    pub code: Signal<Option<String>>,
+    pub tags: Signal<bool>,
+    pub draft: Signal<String>,
+    pub menu: Signal<Option<Point>>,
     pub busy: Signal<bool>,
     pub tray: Signal<Option<Tray>>,
     pub screen: Signal<Option<Signal<Screen>>>,
@@ -59,6 +65,7 @@ pub struct Hub {
     pub fonts: Signal<HashMap<String, Phase>>,
     pub icons: Signal<HashMap<String, Phase>>,
     pub pack: Signal<String>,
+    pub update: Signal<Stage>,
 }
 
 impl Hub {
@@ -103,6 +110,10 @@ impl Hub {
             forward: use_signal(None),
             poll: use_signal(false),
             roster: Crew::create(),
+            code: use_signal(None),
+            tags: use_signal(false),
+            draft: use_signal(String::new()),
+            menu: use_signal(None),
             busy: use_signal(false),
             tray: use_signal(None),
             screen: use_signal(None),
@@ -112,6 +123,7 @@ impl Hub {
             fonts: use_signal(fonts::phases()),
             icons: use_signal(icons::phases()),
             pack: use_signal(icons::chosen()),
+            update: use_signal(Stage::default()),
         }
     }
 
@@ -121,9 +133,18 @@ impl Hub {
     }
 
     pub fn open(self, at: usize) {
-        let left = self.jid();
-        if at != self.selected.get() {
-            left.into_iter().for_each(|jid| emit(Event::Trim(jid)));
+        if self.tab.get() != Tab::Locked && self.inbox.with(|c| c.locked(at)) {
+            return;
+        }
+        let from = self.selected.get();
+        if at != from {
+            self.jid().into_iter().for_each(|jid| emit(Event::Trim(jid)));
+            let kept = self.inbox.update_untracked(|c| {
+                let next = c.list.get_mut(at).map(|chat| std::mem::take(&mut chat.draft)).unwrap_or_default();
+                c.list.get_mut(from).into_iter().for_each(|chat| chat.draft = self.draft.get());
+                next
+            });
+            self.draft.set(kept);
         }
         self.selected.set(at);
     }
@@ -143,13 +164,35 @@ impl Hub {
         self.found.get().or_else(|| self.spare.get())
     }
 
+    pub fn lock(self, jid: &str, on: bool, cx: &mut blenderui::App) {
+        self.inbox.update(|c| thread::lock(c, jid, on));
+        event::mark(jid, Mark::Lock(on));
+        self.pick(self.tab.get(), cx);
+    }
+
+    pub fn toggle(self, jid: &str, cx: &mut blenderui::App) {
+        if self.inbox.with(|c| c.list.iter().any(|c| c.jid == jid && c.locked)) {
+            self.lock(jid, false, cx);
+        } else {
+            self.code.set(Some(jid.into()));
+        }
+    }
+
     pub fn pick(self, tab: Tab, cx: &mut blenderui::App) {
         self.tab.set(tab);
+        let hidden = self.inbox.with(|c| c.locked(self.selected.get()));
+        if let (true, true, Some(next)) = (hidden, tab != Tab::Locked, self.inbox.with(|c| c.list.iter().position(|c| !c.locked))) {
+            self.open(next);
+        }
         let view = self.inbox.with(|c| filter(c, cx, self.selected, &self.query.get(), tab, self.reusable(), false));
         self.swap(view);
     }
 
     pub fn ask(self, text: &str, cx: &mut blenderui::App) {
+        let typed = text.trim().to_owned();
+        if typed.len() >= prefs::MIN && prefs::has_code() {
+            std::thread::spawn(move || if prefs::check(&typed) { emit(Event::Vault) });
+        }
         self.query.set(text.into());
         let view = self.inbox.with(|c| filter(c, cx, self.selected, text, self.tab.get(), self.reusable(), false));
         self.swap(view);
@@ -164,6 +207,7 @@ impl Hub {
         self.me.set(String::new());
         self.burn.set(None);
         self.busy.set(false);
+        self.draft.set(String::new());
         self.session.set(Session::Starting);
     }
 }

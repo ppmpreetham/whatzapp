@@ -2,7 +2,7 @@ use blenderui::prelude::*;
 use blenderui::vlist::Nav;
 
 use crate::backend::paste;
-use crate::components::sidebar;
+use crate::components::sidebar::{self, Tab};
 use crate::hub::Hub;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,10 +45,13 @@ pub fn handle(e: &KeyDownEvent, w: &mut blenderui::Window, cx: &mut blenderui::A
     if m.control && key == "v" {
         paste::grab();
     }
-    if key == "escape" && (hub.settings.get() || hub.view.get().is_some() || !hub.upload.get().is_empty() || hub.reply.with(Option::is_some) || hub.forward.with(Option::is_some) || hub.poll.get() || hub.roster.open.get()) {
+    if key == "escape" && (hub.settings.get() || hub.view.get().is_some() || !hub.upload.get().is_empty() || hub.reply.with(Option::is_some) || hub.forward.with(Option::is_some) || hub.poll.get() || hub.roster.open.get() || hub.tags.get() || sidebar::opened(hub.menu) || hub.code.with(Option::is_some)) {
         hub.reply.set(None);
         hub.forward.set(None);
         hub.poll.set(false);
+        hub.code.set(None);
+        hub.tags.set(false);
+        sidebar::shut(hub.menu);
         hub.roster.open.set(false);
         hub.view.set(None);
         hub.upload.set(Vec::new());
@@ -60,6 +63,9 @@ pub fn handle(e: &KeyDownEvent, w: &mut blenderui::Window, cx: &mut blenderui::A
     if let Some(command) = command(&key, m.control, m.shift, w.focused_id() == Some("find"), hub.find.open.get()) {
         cx.prevent_default();
         run(command, w, cx, hub);
+    } else if key == "escape" && matches!(hub.tab.get(), Tab::Archived | Tab::Locked) {
+        cx.prevent_default();
+        hub.pick(Tab::All, cx);
     }
 }
 

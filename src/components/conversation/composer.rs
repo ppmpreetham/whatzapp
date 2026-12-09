@@ -12,8 +12,7 @@ use crate::components::thread::Chats;
 use crate::prefs;
 
 #[component]
-pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Shortcode, reply: Signal<Option<Quote>>, edit: Signal<Option<(String, String)>>, forward: Signal<Option<(String, String)>>, poll: Signal<bool>) {
-    let draft = use_signal(String::new());
+pub fn Composer(inbox: Signal<Chats>, chat: usize, shift: Signal<bool>, list: Shortcode, reply: Signal<Option<Quote>>, edit: Signal<Option<(String, String)>>, forward: Signal<Option<(String, String)>>, poll: Signal<bool>, draft: Signal<String>) {
     let ready = draft.with(|d| !d.trim().is_empty());
 
     let send = move || {

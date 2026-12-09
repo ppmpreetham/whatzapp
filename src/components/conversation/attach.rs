@@ -11,7 +11,7 @@ pub fn Attach(poll: Signal<bool>, forward: Signal<Option<(String, String)>>) {
 
     rsx! {
         <div class="relative shrink-0">
-            <div class="size-10 rounded-[20px] flex items-center justify-center cursor-pointer transition-[background-color] duration-150 hover:bg-[color:var(--wz-chip)]" onClick={move |_, _, _| open.set(!open.get())}>
+            <div class="size-10 rounded-[20px] flex items-center justify-center cursor-pointer transition-[background-color] duration-150 bg-[color:var(--wz-chip)] hover:bg-[color:var(--wz-surface)]" onClick={move |_, _, _| open.set(!open.get())}>
                 <img src="public/icons/paperclip.svg" width="22" height="22" />
             </div>
             {match open.get() {

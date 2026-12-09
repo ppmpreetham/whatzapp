@@ -12,7 +12,7 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 
 pub async fn resync(client: &Client) {
     if !RUNNING.swap(true, Ordering::SeqCst) {
-        if let Err(e) = client.resync_app_state([WAPatchName::CriticalUnblockLow, WAPatchName::RegularLow], AppStateResyncMode::Snapshot).await {
+        if let Err(e) = client.resync_app_state([WAPatchName::CriticalUnblockLow, WAPatchName::Regular, WAPatchName::RegularLow], AppStateResyncMode::Snapshot).await {
             log::warn!("contacts resync: {e:?}");
         }
         RUNNING.store(false, Ordering::SeqCst);

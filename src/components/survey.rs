@@ -1,8 +1,9 @@
 use blenderui::prelude::*;
 
+use super::modal::modal;
+
 use crate::backend::event;
 use crate::hub::Hub;
-use crate::theme;
 
 const MOST: usize = 12;
 const FIELD: &str = "flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)]";
@@ -18,8 +19,7 @@ pub fn Survey(hub: Hub) {
     let count = options.with(Vec::len);
 
     rsx! {
-        <div class="absolute inset-0 z-30 flex items-center justify-center" style={format!("background-color:rgba(0,0,0,0.55);{}", theme::vars())} onClick={move |_, w, _| { hub.poll.set(false); w.repaint(); }}>
-            <div class="w-[380px] max-h-[85%] flex flex-col rounded-xl border overflow-hidden bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style="border-color:var(--wz-border)" onClick={move |_, _, cx| cx.stop_propagation()}>
+        {modal(move || hub.poll.set(false), "w-[380px]", rsx! {
                 <div class="shrink-0 px-4 pt-4 pb-2 text-base font-semibold">"New poll"</div>
                 <label class={BOX}>
                     <textarea id="poll-question" autofocus="true" class={FIELD} rows="1" live="true" placeholder="Ask a question" value={question.get()}
@@ -50,7 +50,6 @@ pub fn Survey(hub: Hub) {
                         w.repaint();
                     }}>"Create"</div>
                 </div>
-            </div>
-        </div>
+        })}
     }
 }

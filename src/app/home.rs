@@ -19,7 +19,7 @@ pub fn Home(hub: Hub, offline: bool) {
         <body class="m-0 size-full flex flex-row relative" onKeyDownCapture={move |e, w, cx| keys::handle(e, w, cx, &hub)} style={utils::style(&[("background-color", "background"), ("color", "foreground")])}>
             <Panel hub={hub} />
             <div class="flex-1 min-w-0">
-                <Conversation name={name} avatar={avatar} chat={hub.selected.get()} inbox={hub.inbox} find={hub.find} shift={hub.shift} view={hub.view} list={hub.shortcode} reply={hub.reply} edit={hub.edit} forward={hub.forward} poll={hub.poll} roster={hub.roster} busy={hub.busy} />
+                <Conversation name={name} avatar={avatar} chat={hub.selected.get()} inbox={hub.inbox} find={hub.find} shift={hub.shift} view={hub.view} list={hub.shortcode} reply={hub.reply} edit={hub.edit} forward={hub.forward} poll={hub.poll} roster={hub.roster} busy={hub.busy} hub={hub} />
             </div>
             <div class="absolute top-0 left-0 pointer-events-none">{canvas(move |_, _| { let _ = hub.burst.get(); }).w(px(1.0)).h(px(1.0))}</div>
             <Banner offline={offline} />

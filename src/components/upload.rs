@@ -58,7 +58,7 @@ pub fn Upload(hub: Hub, files: Vec<Attachment>) {
             </div>
             <div class="shrink-0 flex justify-center px-4 pb-4">
                 <label class="relative w-[560px] max-w-full flex items-center gap-2 min-h-10 pl-3.5 pr-1 rounded-lg bg-[color:var(--wz-surface)] focus-within:bg-[color:var(--wz-chip)]">
-                    <textarea id="caption" class="flex-1 min-w-0 py-2.5 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)] field-sizing-content max-h-32" rows="1" live="true" placeholder="Add a caption"
+                    <textarea id="caption" autofocus="true" class="flex-1 min-w-0 py-2.5 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)] field-sizing-content max-h-32" rows="1" live="true" placeholder="Add a caption"
                               value={file.caption.clone()}
                               onInput={move |e| {
                                   let v = e.value.replace('\t', "");

@@ -46,6 +46,10 @@ fn disk<T>(f: impl FnOnce(&mut Disk) -> T) -> Option<T> {
     Some(f(DISK.lock().ok()?.get_or_insert_with(load)))
 }
 
+pub fn alias(chat: &str, path: &str) {
+    disk(|d| d.files.insert(chat.into(), path.into()));
+}
+
 pub fn find(chat: &str) -> Option<String> {
     disk(|d| d.files.get(chat).cloned()).flatten()
 }
