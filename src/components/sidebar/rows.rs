@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use blenderui::prelude::*;
@@ -22,6 +23,12 @@ const SMALL: f32 = 12.0;
 const BADGE: f32 = 20.0;
 const SPACE: f32 = 6.0;
 const FADE_MS: f32 = 160.0;
+
+static MARKED: AtomicU64 = AtomicU64::new(0);
+
+pub fn mark(id: u64) {
+    MARKED.store(id, Ordering::Relaxed);
+}
 
 pub struct Rows {
     pal: Palette,
@@ -88,6 +95,8 @@ impl ItemPainter for Rows {
         let card = Rect::new(r.x + INSET, r.y + TOP, r.w - SCROLLBAR_WIDTH - 2.0 * INSET, ROW - 2.0 * TOP);
         if rec.id == self.selected.get() as u64 + 1 {
             sink.round(card, 8.0, self.active);
+        } else if rec.id == MARKED.load(Ordering::Relaxed) {
+            sink.round(card, 8.0, self.hover);
         } else if let Some((glow, lift)) = self.glow(rec.id) {
             sink.round(Rect::new(card.x, card.y + lift, card.w, card.h), 8.0, self.hover.opacity(glow));
         }

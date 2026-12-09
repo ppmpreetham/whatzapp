@@ -49,6 +49,11 @@ pub fn hover(list: &mut List<VecSource, Rows>, item: Option<usize>) -> bool {
 }
 
 #[must_use]
+pub fn under(list: &List<VecSource, Rows>, y: f32) -> Option<usize> {
+    list.view.item_at(y).and_then(|item| chat(list, item))
+}
+
+#[must_use]
 pub fn chat(list: &List<VecSource, Rows>, item: usize) -> Option<usize> {
     list.source.get(item).map(|m| m.id as usize - 1)
 }
