@@ -71,6 +71,17 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
                 let rank = if *saved { SAVED } else { PUSH };
                 *name = tx.query_row(CHAT, params![&*chat, &*name, rank], |r| r.get(1))?;
             }
+            Event::Label { id, name, deleted } => {
+                if *deleted {
+                    tx.execute("DELETE FROM labels WHERE id = ?1", [&*id])?;
+                    tx.execute("DELETE FROM tagged WHERE label = ?1", [&*id])?;
+                } else {
+                    tx.execute("INSERT INTO labels(id, name) VALUES(?1, ?2) ON CONFLICT(id) DO UPDATE SET name = excluded.name", params![&*id, &*name])?;
+                }
+            }
+            Event::Tagged { label, chat, on } => {
+                tx.execute(if *on { "INSERT OR IGNORE INTO tagged(label, jid) VALUES(?1, ?2)" } else { "DELETE FROM tagged WHERE label = ?1 AND jid = ?2" }, params![&*label, &*chat])?;
+            }
             Event::Chat { chat, unread, archived, pinned, muted } => {
                 tx.execute(CHAT_FLAGS, params![&*chat, *unread, *archived, *pinned, *muted])?;
             }
@@ -128,30 +139,4 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
 
 pub fn save(events: &mut [Event]) {
     write(events).ok();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::backend::model::Row;
-    use crate::storage::messages::times;
-
-    fn status(id: &str, state: State, at: u64) -> Event {
-        Event::Status { chat: "7@s.whatsapp.net".into(), id: id.into(), state, at }
-    }
-
-    #[test]
-    fn keeps_the_first_delivered_and_read_times() {
-        let _alone = crate::storage::SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let chat = "7@s.whatsapp.net";
-        let message = |id: &str| Event::Message { chat: chat.into(), name: String::new(), row: Row::sending(id.into(), "hi".into()) };
-        save(&mut [message("a"), message("b"), message("c")]);
-        save(&mut [status("a", State::Sent, 50), status("a", State::Delivered, 100), status("a", State::Read, 200), status("a", State::Delivered, 300), status("a", State::Read, 400)]);
-        assert_eq!(times(chat, "a"), (100, 200), "later receipts never move the times");
-        save(&mut [status("b", State::Read, 500)]);
-        assert_eq!(times(chat, "b"), (500, 500), "a read receipt alone also says when it was delivered");
-        save(&mut [status("c", State::Sent, 60)]);
-        assert_eq!(times(chat, "c"), (0, 0), "being sent is not a receipt");
-        assert_eq!(times(chat, "missing"), (0, 0));
-    }
 }

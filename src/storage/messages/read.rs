@@ -94,7 +94,7 @@ fn read() -> rusqlite::Result<Vec<Event>> {
     let db = chats()?;
     merge(&db);
     let all = db.prepare("SELECT id, jid, name, unread, archived, pinned, muted FROM chats WHERE jid NOT LIKE '%@broadcast' AND jid NOT LIKE '%@newsletter' ORDER BY pinned DESC, (SELECT MAX(ts) FROM messages WHERE chat = chats.id) DESC")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?.collect::<rusqlite::Result<Vec<(i64, String, String, u32, bool, bool, bool)>>>()?;
-    let mut events = Vec::new();
+    let mut events: Vec<Event> = db.prepare("SELECT id, name FROM labels ORDER BY rowid")?.query_map([], |r| Ok(Event::Label { id: r.get(0)?, name: r.get(1)?, deleted: false }))?.collect::<Result<_, _>>()?;
     for (rank, (id, jid, name, unread, archived, pinned, muted)) in all.into_iter().enumerate() {
         for row in rows(&db, id, if rank < OPEN { RECENT } else { 1 }, 0)? {
             events.push(Event::Message { chat: jid.clone(), name: name.clone(), row });
@@ -102,6 +102,9 @@ fn read() -> rusqlite::Result<Vec<Event>> {
         if unread > 0 || archived || pinned || muted {
             events.push(Event::Chat { chat: jid, unread: Some(unread), archived: Some(archived), pinned: Some(pinned), muted: Some(muted) });
         }
+    }
+    for tagged in db.prepare("SELECT label, jid FROM tagged")?.query_map([], |r| Ok(Event::Tagged { label: r.get(0)?, chat: r.get(1)?, on: true }))? {
+        events.push(tagged?);
     }
     Ok(events)
 }
