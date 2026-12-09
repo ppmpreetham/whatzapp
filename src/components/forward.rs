@@ -1,9 +1,11 @@
 use blenderui::prelude::*;
 
+use super::modal::modal;
+
 use super::dot::Dot;
 use crate::backend::{card, event};
 use crate::hub::Hub;
-use crate::{theme, utils};
+use crate::utils;
 
 #[component]
 fn Choice(picked: Signal<Vec<String>>, jid: String, name: String) {
@@ -33,12 +35,11 @@ pub fn Forward(hub: Hub) {
     let picked = use_signal(Vec::<String>::new());
     let needle = query.get().to_lowercase();
     let sharing = hub.forward.get().is_some_and(|(_, id)| id.is_empty());
-    let chats: Vec<(String, String)> = hub.inbox.with(|c| c.list.iter().filter(|c| c.name.to_lowercase().contains(&needle) && (!sharing || c.jid.ends_with("@s.whatsapp.net"))).map(|c| (c.jid.clone(), c.name.clone())).take(40).collect());
+    let chats: Vec<(String, String)> = hub.inbox.with(|c| c.list.iter().filter(|c| !c.locked && c.name.to_lowercase().contains(&needle) && (!sharing || c.jid.ends_with("@s.whatsapp.net"))).map(|c| (c.jid.clone(), c.name.clone())).take(40).collect());
     let count = picked.with(Vec::len);
 
     rsx! {
-        <div class="absolute inset-0 z-30 flex items-center justify-center" style={format!("background-color:rgba(0,0,0,0.55);{}", theme::vars())} onClick={move |_, w, _| { hub.forward.set(None); w.repaint(); }}>
-            <div class="w-[360px] max-h-[80%] flex flex-col rounded-xl border overflow-hidden bg-[color:var(--wz-bg)] text-[color:var(--wz-fg)]" style="border-color:var(--wz-border)" onClick={move |_, _, cx| cx.stop_propagation()}>
+        {modal(move || hub.forward.set(None), "w-[360px]", rsx! {
                 <div class="shrink-0 px-4 pt-4 pb-2 text-base font-semibold">{if sharing { "Share contact" } else { "Forward to" }}</div>
                 <label class="shrink-0 mx-4 mb-2 flex items-center h-9 px-3.5 rounded-[18px] bg-[color:var(--wz-surface)]">
                     <textarea id="forward-search" autofocus="true" class="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-sm leading-5 text-[color:var(--wz-fg)]" rows="1" live="true" placeholder="Search chats" value={query.get()}
@@ -64,7 +65,6 @@ pub fn Forward(hub: Hub) {
                         w.repaint();
                     }}>{if sharing { "Send" } else { "Forward" }}</div>
                 </div>
-            </div>
-        </div>
+        })}
     }
 }

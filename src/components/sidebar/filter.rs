@@ -13,7 +13,7 @@ use crate::utils;
 
 pub fn filter(chats: &Chats, cx: &mut App, selected: Signal<usize>, query: &str, tab: Tab, reuse: Option<Sidebar>, keep: bool) -> Option<Sidebar> {
     let searching = !query.trim().is_empty();
-    if !searching && tab == Tab::All && !chats.list.iter().any(|c| c.archived) {
+    if !searching && tab == Tab::All && !chats.list.iter().any(|c| c.archived || c.locked) {
         return None;
     }
     let pattern = Pattern::parse(query, CaseMatching::Smart, Normalization::Smart);
@@ -24,7 +24,7 @@ pub fn filter(chats: &Chats, cx: &mut App, selected: Signal<usize>, query: &str,
     let found = reuse.unwrap_or_else(|| new(cx, selected));
     found.update(cx, |state, cx| {
         clear(state);
-        let mut order: Vec<usize> = (0..chats.list.len()).filter(|&at| tab.matches(&chats.list[at]) && scores[at].is_some_and(|s| s >= floor)).collect();
+        let mut order: Vec<usize> = (0..chats.list.len()).filter(|&at| tab.matches(chats, &chats.list[at]) && scores[at].is_some_and(|s| s >= floor)).collect();
         order.sort_by_key(|&at| Reverse(scores[at]));
         for at in order {
             show(state, at, &chats.list[at].card());

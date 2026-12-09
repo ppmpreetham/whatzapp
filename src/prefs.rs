@@ -1,10 +1,13 @@
+use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 
+use ring::pbkdf2::{derive, verify, PBKDF2_HMAC_SHA256};
+use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::{json, Map, Value};
 use strum::{FromRepr, IntoStaticStr};
 
-use crate::storage;
+use crate::{storage, utils};
 
 const UNKNOWN: u8 = u8::MAX;
 const FILE: &str = "settings.json";
@@ -40,6 +43,8 @@ fn schema() -> Value {
     let (embeds, accepts) = ([Embed::Side, Embed::Top].map(lowered), [Accept::Both, Accept::Tab, Accept::Enter].map(lowered));
     properties.insert("embed".into(), json!({ "title": "Preview style", "enum": embeds, "default": "side" }));
     properties.insert("accept".into(), json!({ "title": "Accept suggestions with", "enum": accepts, "default": "both" }));
+    properties.insert("locked".into(), json!({ "title": "Locked chats", "type": "array", "items": { "type": "string" }, "default": [] }));
+    properties.insert("code".into(), json!({ "title": "Locked chats passcode (salted hash)", "type": "string" }));
     properties.insert("pack".into(), json!({ "title": "Icon pack", "type": "string", "default": "" }));
     json!({ "$schema": "http://json-schema.org/draft-07/schema#", "title": "WhatZapp settings", "type": "object", "properties": properties, "additionalProperties": false })
 }
@@ -69,6 +74,46 @@ fn put(key: &str, value: Value) {
         map.insert(key.into(), value);
         persist(map);
     });
+}
+
+pub fn is_locked(jid: &str) -> bool {
+    store(|map| map.get("locked").and_then(Value::as_array).is_some_and(|all| all.iter().any(|j| j.as_str() == Some(jid))))
+}
+
+pub fn lock(jid: &str, on: bool) {
+    store(|map| {
+        if let Some(all) = map.entry("locked").or_insert_with(|| json!([])).as_array_mut() {
+            all.retain(|j| j.as_str() != Some(jid));
+            if on {
+                all.push(json!(jid));
+            }
+        }
+        persist(map);
+    });
+}
+
+pub const MIN: usize = 4;
+const ROUNDS: NonZeroU32 = NonZeroU32::new(100_000).unwrap();
+
+fn stored() -> Option<String> {
+    store(|map| map.get("code").and_then(Value::as_str).filter(|code| code.contains('$')).map(str::to_owned))
+}
+
+pub fn has_code() -> bool {
+    stored().is_some()
+}
+
+pub fn set_code(code: &str) {
+    let (mut salt, mut hash) = ([0u8; 16], [0u8; 32]);
+    let _ = SystemRandom::new().fill(&mut salt);
+    derive(PBKDF2_HMAC_SHA256, ROUNDS, &salt, code.as_bytes(), &mut hash);
+    put("code", json!(format!("{}${}", utils::hex(&salt), utils::hex(&hash))));
+}
+
+pub fn check(typed: &str) -> bool {
+    let found = stored();
+    let Some((salt, hash)) = found.as_deref().and_then(|code| code.split_once('$')) else { return false };
+    verify(PBKDF2_HMAC_SHA256, ROUNDS, &utils::unhex(salt), typed.as_bytes(), &utils::unhex(hash)).is_ok()
 }
 
 fn read(key: &str) -> Option<Value> {
