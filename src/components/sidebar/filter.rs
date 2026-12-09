@@ -13,7 +13,7 @@ use crate::utils;
 
 pub fn filter(chats: &Chats, cx: &mut App, selected: Signal<usize>, query: &str, tab: Tab, reuse: Option<Sidebar>, keep: bool) -> Option<Sidebar> {
     let searching = !query.trim().is_empty();
-    if !searching && tab == Tab::All && !chats.list.iter().any(|c| c.archived || c.locked) {
+    if !searching && tab == Tab::All && !chats.list.iter().any(|c| c.archived() || c.locked()) {
         return None;
     }
     let pattern = Pattern::parse(query, CaseMatching::Smart, Normalization::Smart);

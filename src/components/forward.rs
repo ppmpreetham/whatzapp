@@ -35,7 +35,7 @@ pub fn Forward(hub: Hub) {
     let picked = use_signal(Vec::<String>::new());
     let needle = query.get().to_lowercase();
     let sharing = hub.forward.get().is_some_and(|(_, id)| id.is_empty());
-    let chats: Vec<(String, String)> = hub.inbox.with(|c| c.list.iter().filter(|c| !c.locked && c.name.to_lowercase().contains(&needle) && (!sharing || c.jid.ends_with("@s.whatsapp.net"))).map(|c| (c.jid.clone(), c.name.clone())).take(40).collect());
+    let chats: Vec<(String, String)> = hub.inbox.with(|c| c.list.iter().filter(|c| !c.locked() && c.name.to_lowercase().contains(&needle) && (!sharing || c.jid.ends_with("@s.whatsapp.net"))).map(|c| (c.jid.clone(), c.name.clone())).take(40).collect());
     let count = picked.with(Vec::len);
 
     rsx! {

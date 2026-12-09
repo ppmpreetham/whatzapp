@@ -15,10 +15,10 @@ impl Tab {
     #[must_use]
     pub fn matches(self, chats: &Chats, chat: &Chat) -> bool {
         match self {
-            Self::Locked => chat.locked,
+            Self::Locked => chat.locked(),
             _ => {
-                !chat.locked
-                    && chat.archived == (self == Self::Archived)
+                !chat.locked()
+                    && chat.archived() == (self == Self::Archived)
                     && match self {
                         Self::Unread => chat.unread > 0,
                         Self::Groups => utils::is_group(&chat.jid),

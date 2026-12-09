@@ -1,3 +1,5 @@
+use bitflags::bitflags;
+
 use super::event::since_epoch;
 use super::kind::Kind;
 use super::link::Link;
@@ -37,6 +39,35 @@ impl State {
 impl Row {
     pub fn sending(id: String, text: String) -> Self {
         Self { mine: true, id, text, ts: since_epoch().as_secs(), state: State::Sending, ..Self::default() }
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct Flags: u8 {
+        const ARCHIVED = 1;
+        const PINNED = 1 << 1;
+        const MUTED = 1 << 2;
+        const LOCKED = 1 << 3;
+    }
+}
+
+impl Flags {
+    pub const NONE: (Self, Self) = (Self::empty(), Self::empty());
+
+    #[must_use]
+    pub const fn when(self, on: bool) -> Self {
+        if on { self } else { Self::empty() }
+    }
+
+    #[must_use]
+    pub const fn pair(self, on: bool) -> (Self, Self) {
+        (self.when(on), self)
+    }
+
+    #[must_use]
+    pub fn known(self, mask: Self, flag: Self) -> Option<bool> {
+        mask.contains(flag).then(|| self.contains(flag))
     }
 }
 

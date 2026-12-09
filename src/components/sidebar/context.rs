@@ -96,7 +96,7 @@ pub fn Context(hub: Hub, point: Point) {
     let Point { x, y, at, .. } = point;
     let rows: Vec<(Act, &'static str, bool)> = hub.inbox.with(|c| {
         c.list.get(at).map_or_else(Vec::new, |chat| {
-            [(true, Act::Read(chat.unread > 0)), (true, Act::Pin(!chat.pinned)), (true, Act::Archive(!chat.archived)), (true, Act::Mute(!chat.muted)), (true, Act::Lock(!chat.locked)), (true, Act::Tags), (!utils::is_group(&chat.jid), Act::Copy)]
+            [(true, Act::Read(chat.unread > 0)), (true, Act::Pin(!chat.pinned())), (true, Act::Archive(!chat.archived())), (true, Act::Mute(!chat.muted())), (true, Act::Lock(!chat.locked())), (true, Act::Tags), (!utils::is_group(&chat.jid), Act::Copy)]
                 .into_iter()
                 .filter_map(|(on, act)| on.then_some((act, act.label(), false)))
                 .collect()

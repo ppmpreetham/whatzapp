@@ -12,7 +12,7 @@ use super::vote::{self, cast};
 use crate::backend::event::{emit, since_epoch, Event};
 use crate::backend::link::preview;
 use crate::backend::media::content;
-use crate::backend::model::{Row, State};
+use crate::backend::model::{Flags, Row, State};
 use crate::backend::poll::{poll, Poll};
 use crate::backend::quote::quote;
 use crate::storage::messages;
@@ -83,7 +83,10 @@ pub async fn sync(event: &Wa, client: &Client) {
             found.sort_by_key(|(at, _)| *at);
             let now = since_epoch().as_secs();
             let unread = chat.unread_count.unwrap_or(0).max(u32::from(chat.marked_as_unread.unwrap_or(false)));
-            let flags = (sync.sync_type() != ON_DEMAND).then(|| Event::Chat { chat: chat.id.clone(), unread: (unread > 0).then_some(unread), archived: chat.archived.filter(|&a| a), pinned: (chat.pinned.unwrap_or(0) > 0).then_some(true), muted: (chat.mute_end_time.unwrap_or(0) > now).then_some(true) });
+            let flags = (sync.sync_type() != ON_DEMAND).then(|| {
+                let set = Flags::ARCHIVED.when(chat.archived.unwrap_or(false)) | Flags::PINNED.when(chat.pinned.unwrap_or(0) > 0) | Flags::MUTED.when(chat.mute_end_time.unwrap_or(0) > now);
+                Event::Chat { chat: chat.id.clone(), unread: (unread > 0).then_some(unread), flags: set, mask: set }
+            });
             found.into_iter().map(|(_, event)| event).chain(flags)
         })
         .collect();

@@ -11,7 +11,7 @@ use super::style::plain;
 use super::rows::{append, revised, sending, shrink, wipe, Revision, balloted, mark, new_thread, prepend, reshaped, restyled, tallied, Thread};
 use super::style::{Data, PIN_AT, STATE_AT};
 use crate::backend::event;
-use crate::backend::model::{Member, Row, State, EVERYONE, ME};
+use crate::backend::model::{Flags, Member, Row, State, EVERYONE, ME};
 use crate::storage::avatars;
 use crate::storage::messages::RECENT;
 
@@ -30,10 +30,7 @@ pub struct Chat {
     pub people: BTreeMap<String, String>,
     pub roster: Vec<Member>,
     pub unread: u32,
-    pub archived: bool,
-    pub pinned: bool,
-    pub muted: bool,
-    pub locked: bool,
+    pub flags: Flags,
     pub tags: Vec<String>,
     pub fresh: u32,
     pub draft: String,
@@ -53,6 +50,26 @@ pub struct Chats {
 }
 
 impl Chat {
+    #[must_use]
+    pub const fn archived(&self) -> bool {
+        self.flags.contains(Flags::ARCHIVED)
+    }
+
+    #[must_use]
+    pub const fn pinned(&self) -> bool {
+        self.flags.contains(Flags::PINNED)
+    }
+
+    #[must_use]
+    pub const fn muted(&self) -> bool {
+        self.flags.contains(Flags::MUTED)
+    }
+
+    #[must_use]
+    pub const fn locked(&self) -> bool {
+        self.flags.contains(Flags::LOCKED)
+    }
+
     fn meet(&mut self, from: &str, by: &str) {
         if !from.is_empty() && !by.is_empty() {
             mention::learn(from, by, Rank::Push);
@@ -64,7 +81,7 @@ impl Chat {
 
     #[must_use]
     pub fn card(&self) -> Card<'_> {
-        Card { name: &self.name, last: &self.last, by: &self.by, avatar: &self.avatar, pinned: self.pinned, muted: self.muted, unread: self.unread, ts: self.ts }
+        Card { name: &self.name, last: &self.last, by: &self.by, avatar: &self.avatar, pinned: self.pinned(), muted: self.muted(), unread: self.unread, ts: self.ts }
     }
 }
 
@@ -76,7 +93,7 @@ impl Chats {
 
     #[must_use]
     pub fn locked(&self, at: usize) -> bool {
-        self.list.get(at).is_some_and(|c| c.locked)
+        self.list.get(at).is_some_and(Chat::locked)
     }
 
     #[must_use]
@@ -103,7 +120,7 @@ fn ensure(chats: &mut Chats, cx: &mut App, jid: String) -> usize {
         let name = utils::user(&jid).to_string();
         chats.index.insert(jid.as_str().into(), chats.list.len());
         let locked = crate::prefs::is_locked(&jid);
-        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), people: BTreeMap::new(), roster: Vec::new(), unread: 0, archived: false, pinned: false, muted: false, locked, tags: Vec::new(), fresh: 0, draft: String::new(), asked: false, stale: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
+        chats.list.push(Chat { jid, ids: HashMap::new(), name, last: SharedString::default(), by: String::new(), avatar: SharedString::default(), people: BTreeMap::new(), roster: Vec::new(), unread: 0, flags: Flags::LOCKED.when(locked), tags: Vec::new(), fresh: 0, draft: String::new(), asked: false, stale: false, ts: 0, thread: new_thread(cx, VecSource::new()) });
         chats.list.len() - 1
     })
 }
@@ -164,7 +181,7 @@ pub fn push(chats: &mut Chats, cx: &mut App, jid: String, name: &str, row: Row) 
 
 fn place(chats: &mut Chats, at: usize) -> usize {
     let chat = chats.list.remove(at);
-    let to = chats.list.iter().take_while(|c| (c.pinned, c.ts) >= (chat.pinned, chat.ts)).count();
+    let to = chats.list.iter().take_while(|c| (c.pinned(), c.ts) >= (chat.pinned(), chat.ts)).count();
     chats.list.insert(to, chat);
     for k in at.min(to)..=at.max(to) {
         if let Some(slot) = chats.index.get_mut(&chats.list[k].jid) {
@@ -223,23 +240,15 @@ fn tidy(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-pub fn lock(chats: &mut Chats, jid: &str, on: bool) {
-    crate::prefs::lock(jid, on);
-    if let Some(chat) = chats.get_mut(jid) {
-        chat.locked = on;
+pub fn flags(chats: &mut Chats, cx: &mut App, jid: &str, unread: Option<u32>, now: Flags, mask: Flags) {
+    if mask.contains(Flags::LOCKED) {
+        crate::prefs::lock(jid, now.contains(Flags::LOCKED));
     }
-}
-
-pub fn flags(chats: &mut Chats, cx: &mut App, jid: &str, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool>, muted: Option<bool>) {
     if let Some(at) = chats.at(jid) {
         let chat = &mut chats.list[at];
         chat.unread = unread.unwrap_or(chat.unread);
-        chat.archived = archived.unwrap_or(chat.archived);
-        chat.muted = muted.unwrap_or(chat.muted);
-        let moved = pinned.is_some_and(|p| p != chat.pinned);
-        if moved {
-            chat.pinned = !chat.pinned;
-        }
+        let moved = mask.contains(Flags::PINNED) && now.contains(Flags::PINNED) != chat.pinned();
+        chat.flags = (chat.flags - mask) | (now & mask);
         let to = if moved { place(chats, at) } else { at };
         redraw(chats, cx, at.min(to), at.max(to));
     }

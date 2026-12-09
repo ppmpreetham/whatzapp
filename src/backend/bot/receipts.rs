@@ -5,7 +5,7 @@ use whatsapp_rust::types::events::Event as Wa;
 use super::identity::canon;
 use super::publish;
 use crate::backend::event::{since_epoch, Event};
-use crate::backend::model::State;
+use crate::backend::model::{Flags, State};
 use crate::utils;
 
 pub fn status(chat: &str, id: &str, state: State) {
@@ -39,12 +39,12 @@ pub async fn receipt(event: &Wa, client: &Client) {
 }
 
 pub async fn marks(event: &Wa, client: &Client) {
-    let (jid, unread, archived, pinned, muted) = match event {
-        Wa::ArchiveUpdate(u) => (&u.jid, None, Some(u.action.archived.unwrap_or(true)), None, None),
-        Wa::MarkChatAsReadUpdate(u) => (&u.jid, Some(u32::from(!u.action.read.unwrap_or(true))), None, None, None),
-        Wa::PinUpdate(u) => (&u.jid, None, None, Some(u.action.pinned.unwrap_or(false)), None),
-        Wa::MuteUpdate(u) => (&u.jid, None, None, None, Some(u.action.muted.unwrap_or(false))),
+    let (jid, unread, (flags, mask)) = match event {
+        Wa::ArchiveUpdate(u) => (&u.jid, None, Flags::ARCHIVED.pair(u.action.archived.unwrap_or(true))),
+        Wa::MarkChatAsReadUpdate(u) => (&u.jid, Some(u32::from(!u.action.read.unwrap_or(true))), Flags::NONE),
+        Wa::PinUpdate(u) => (&u.jid, None, Flags::PINNED.pair(u.action.pinned.unwrap_or(false))),
+        Wa::MuteUpdate(u) => (&u.jid, None, Flags::MUTED.pair(u.action.muted.unwrap_or(false))),
         _ => return,
     };
-    publish(Event::Chat { chat: canon(client, &jid.to_string()).await, unread, archived, pinned, muted });
+    publish(Event::Chat { chat: canon(client, &jid.to_string()).await, unread, flags, mask });
 }

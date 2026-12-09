@@ -1,7 +1,7 @@
 use rusqlite::params;
 
 use crate::backend::event::Event;
-use crate::backend::model::{State, DELETED};
+use crate::backend::model::{Flags, State, DELETED};
 use crate::backend::poll::{pack, SEP};
 use crate::storage::db::chats;
 
@@ -82,8 +82,8 @@ fn write(events: &mut [Event]) -> rusqlite::Result<()> {
             Event::Tagged { label, chat, on } => {
                 tx.execute(if *on { "INSERT OR IGNORE INTO tagged(label, jid) VALUES(?1, ?2)" } else { "DELETE FROM tagged WHERE label = ?1 AND jid = ?2" }, params![&*label, &*chat])?;
             }
-            Event::Chat { chat, unread, archived, pinned, muted } => {
-                tx.execute(CHAT_FLAGS, params![&*chat, *unread, *archived, *pinned, *muted])?;
+            Event::Chat { chat, unread, flags, mask } => {
+                tx.execute(CHAT_FLAGS, params![&*chat, *unread, flags.known(*mask, Flags::ARCHIVED), flags.known(*mask, Flags::PINNED), flags.known(*mask, Flags::MUTED)])?;
             }
             Event::Unread(chat) => {
                 tx.execute("UPDATE chats SET unread = unread + 1 WHERE jid = ?1", [&*chat])?;

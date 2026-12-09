@@ -15,7 +15,8 @@ use crate::components::conversation::{Find, Shortcode};
 use crate::components::roster::Crew;
 use crate::components::sidebar::Point;
 use crate::components::sidebar::{filter, Sidebar, Tab};
-use crate::components::thread::{self, Chats};
+use crate::components::thread::{flags, Chats};
+use crate::backend::model::Flags;
 use crate::fonts::{self, Phase};
 use crate::icons;
 use crate::prefs::{self, Embed};
@@ -165,13 +166,14 @@ impl Hub {
     }
 
     pub fn lock(self, jid: &str, on: bool, cx: &mut blenderui::App) {
-        self.inbox.update(|c| thread::lock(c, jid, on));
+        let (now, mask) = Flags::LOCKED.pair(on);
+        self.inbox.update(|c| flags(c, cx, jid, None, now, mask));
         event::mark(jid, Mark::Lock(on));
         self.pick(self.tab.get(), cx);
     }
 
     pub fn toggle(self, jid: &str, cx: &mut blenderui::App) {
-        if self.inbox.with(|c| c.list.iter().any(|c| c.jid == jid && c.locked)) {
+        if self.inbox.with(|c| c.list.iter().any(|c| c.jid == jid && c.locked())) {
             self.lock(jid, false, cx);
         } else {
             self.code.set(Some(jid.into()));
@@ -181,7 +183,7 @@ impl Hub {
     pub fn pick(self, tab: Tab, cx: &mut blenderui::App) {
         self.tab.set(tab);
         let hidden = self.inbox.with(|c| c.locked(self.selected.get()));
-        if let (true, true, Some(next)) = (hidden, tab != Tab::Locked, self.inbox.with(|c| c.list.iter().position(|c| !c.locked))) {
+        if let (true, true, Some(next)) = (hidden, tab != Tab::Locked, self.inbox.with(|c| c.list.iter().position(|c| !c.locked()))) {
             self.open(next);
         }
         let view = self.inbox.with(|c| filter(c, cx, self.selected, &self.query.get(), tab, self.reusable(), false));

@@ -6,7 +6,7 @@ use super::attachment::Attachment;
 use super::call::{Act, Call, Side};
 use super::card;
 use super::kind::Kind;
-use super::model::{Member, Row, State};
+use super::model::{Flags, Member, Row, State};
 use super::quote::Quote;
 use crate::update::Stage;
 
@@ -25,7 +25,7 @@ pub enum Event {
     Image { chat: String, id: String, path: String },
     Reaction { chat: String, id: String, by: String, emoji: String },
     Tally { chat: String, id: String, counts: Vec<(String, u32)> },
-    Chat { chat: String, unread: Option<u32>, archived: Option<bool>, pinned: Option<bool>, muted: Option<bool> },
+    Chat { chat: String, unread: Option<u32>, flags: Flags, mask: Flags },
     Unread(String),
     Pin { chat: String, id: String, on: bool },
     Sync(u32),
@@ -46,7 +46,6 @@ pub enum Event {
     Deleted { chat: String, id: String, everyone: bool },
     Update(Stage),
     Vault,
-    Locked { chat: String, on: bool },
     Label { id: String, name: String, deleted: bool },
     Tagged { label: String, chat: String, on: bool },
 }
@@ -184,7 +183,7 @@ pub fn older(chat: &str, loaded: usize) {
 }
 
 pub fn read(chat: &str) {
-    let mut event = Event::Chat { chat: chat.into(), unread: Some(0), archived: None, pinned: None, muted: None };
+    let mut event = Event::Chat { chat: chat.into(), unread: Some(0), flags: Flags::empty(), mask: Flags::empty() };
     crate::storage::messages::save(std::slice::from_mut(&mut event));
     emit(event);
 }

@@ -24,7 +24,7 @@ pub use mention::name;
 pub use person::{swatch, tint};
 pub use audio::{listen, scrub, seek, PART as PLAY, SEEK};
 pub use ballot::{answer, voters, Ballot};
-pub use chats::{arrive, crew, lock, name_label, tag, rephrase, reorder, launch, revise, ballots, avatar, bump, flags, loaded, older, pin, push, rename, restyle, status, tally, trim, wanted, Chat, Chats};
+pub use chats::{arrive, crew, name_label, tag, rephrase, reorder, launch, revise, ballots, avatar, bump, flags, loaded, older, pin, push, rename, restyle, status, tally, trim, wanted, Chat, Chats};
 pub use dock::{anchor, choose, hover, hovered, Anchor, Dock};
 pub use contact::{act, show, MESSAGE, PART as CONTACT};
 pub use document::{attachment, PART as FILE};

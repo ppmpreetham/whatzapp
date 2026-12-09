@@ -8,7 +8,7 @@ use crate::backend::event::{self, Event};
 use crate::backend::init;
 use crate::backend::session::Session;
 use crate::components::sidebar::{filter, Tab};
-use crate::components::thread::{arrive, crew, revise, Revision, ballots, avatar, bump, flags, launch, loaded, older, lock, name_label, pin, push, rename, rephrase, reorder, tag, status, tally, trim, wanted};
+use crate::components::thread::{arrive, crew, revise, Revision, ballots, avatar, bump, flags, launch, loaded, older, name_label, pin, push, rename, rephrase, reorder, tag, status, tally, trim, wanted};
 use crate::hub::Hub;
 
 const BATCH: usize = 256;
@@ -24,7 +24,7 @@ pub fn start(ui: UiSender, hub: Hub) {
         while let Some(first) = events.blocking_recv() {
             let batch: Vec<Event> = std::iter::once(first).chain(std::iter::from_fn(|| events.try_recv().ok())).take(BATCH).collect();
             let named = batch.iter().any(|event| matches!(event, Event::Name { .. }));
-            let cards = batch.iter().any(|event| matches!(event, Event::Message { .. } | Event::Chat { .. } | Event::Label { .. } | Event::Tagged { .. } | Event::Locked { .. } | Event::Unread(_) | Event::Name { .. } | Event::Avatar { .. } | Event::Edited { .. } | Event::Deleted { .. }));
+            let cards = batch.iter().any(|event| matches!(event, Event::Message { .. } | Event::Chat { .. } | Event::Label { .. } | Event::Tagged { .. } | Event::Unread(_) | Event::Name { .. } | Event::Avatar { .. } | Event::Edited { .. } | Event::Deleted { .. }));
             ui.send(move |cx| {
                 let messages = batch.into_iter().fold(false, |seen, event| apply(hub, cx, event) | seen);
                 settle(hub, cx, (messages, cards, named));
@@ -41,7 +41,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
             return true;
         }
         Event::Status { chat, id, state, .. } => inbox.update(|c| status(c, cx, &chat, &id, state)),
-        Event::Chat { chat, unread, archived, pinned, muted } => inbox.update(|c| flags(c, cx, &chat, unread, archived, pinned, muted)),
+        Event::Chat { chat, unread, flags: now, mask } => inbox.update(|c| flags(c, cx, &chat, unread, now, mask)),
         Event::Unread(chat) => unread(hub, cx, &chat),
         Event::Me(path) => hub.me.set(path),
         Event::Votes { chat, id, votes } => inbox.update(|c| ballots(c, cx, &chat, &id, votes)),
@@ -83,7 +83,6 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
         Event::Edited { chat, id, text } => inbox.update(|c| revise(c, cx, &chat, &id, Revision::Edit(text))),
         Event::Deleted { chat, id, everyone } => inbox.update(|c| revise(c, cx, &chat, &id, if everyone { Revision::Revoke } else { Revision::Forget })),
         Event::Update(stage) => hub.update.set(stage),
-        Event::Locked { chat, on } => inbox.update(|c| lock(c, &chat, on)),
         Event::Vault => {
             hub.query.set(String::new());
             hub.pick(Tab::Locked, cx);
@@ -98,7 +97,7 @@ fn apply(hub: Hub, cx: &mut blenderui::App, event: Event) -> bool {
 
 fn unread(hub: Hub, cx: &mut blenderui::App, chat: &str) {
     hub.inbox.update(|c| bump(c, cx, chat));
-    hub.inbox.with(|c| c.list.iter().find(|c| c.jid == chat && !c.muted).map(|c| alert(&c.name, &if c.by.is_empty() { c.last.to_string() } else { format!("{}: {}", c.by, c.last) })));
+    hub.inbox.with(|c| c.list.iter().find(|c| c.jid == chat && !c.muted()).map(|c| alert(&c.name, &if c.by.is_empty() { c.last.to_string() } else { format!("{}: {}", c.by, c.last) })));
     if hub.inbox.with(|c| c.list.get(hub.selected.get()).is_some_and(|c| c.jid == chat)) {
         event::read(chat);
     }

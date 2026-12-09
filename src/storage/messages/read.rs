@@ -9,7 +9,7 @@ use crate::backend::kind::Kind;
 use crate::backend::media::Media;
 use crate::backend::poll::{unpack, Poll, SEP};
 use crate::backend::quote::Quote;
-use crate::backend::model::{Row, State};
+use crate::backend::model::{Flags, Row, State};
 use crate::storage::db::{chats, merge, Db};
 
 pub const RECENT: u32 = 100;
@@ -100,7 +100,7 @@ fn read() -> rusqlite::Result<Vec<Event>> {
             events.push(Event::Message { chat: jid.clone(), name: name.clone(), row });
         }
         if unread > 0 || archived || pinned || muted {
-            events.push(Event::Chat { chat: jid, unread: Some(unread), archived: Some(archived), pinned: Some(pinned), muted: Some(muted) });
+            events.push(Event::Chat { chat: jid, unread: Some(unread), flags: Flags::ARCHIVED.when(archived) | Flags::PINNED.when(pinned) | Flags::MUTED.when(muted), mask: Flags::ARCHIVED | Flags::PINNED | Flags::MUTED });
         }
     }
     for tagged in db.prepare("SELECT label, jid FROM tagged")?.query_map([], |r| Ok(Event::Tagged { label: r.get(0)?, chat: r.get(1)?, on: true }))? {
